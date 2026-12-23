@@ -12,6 +12,7 @@ Manual driving practice in the browser, on real streets around Via Rivisondoli, 
 - **Right of way:** `src/priority.ts` decides who goes first at every junction (sign, then bigger road, then the right; a left turn waits for oncoming cars). The other drivers, the fines, the instructor and the robot driver all ask it. Side streets that meet a bigger road without a sign on OpenStreetMap get a give-way sign: these are assumed, not checked on site
 - **Parking coach:** `src/parking.ts` gives one instruction at a time from where the car really is, and learns how early to say stop. Test every lesson with a driver that only obeys the coach: load `tests/lessons.js`, then `await lessonTest('bay', 'easy')`; `{react: .9}` makes the driver slow, `{wobble: 1}` clumsy
 - **Sound:** `src/enginevoice.ts` computes engine, starter, gear whine and horn; no recordings. `tests/sound.test.ts` measures it
+- **Loading:** `src/net.ts` fetches a file again when it breaks or goes silent, and drives the percentage in the menu.
 - **Tests:** `npm test` (car physics, routes, licence rules). `tests/drive.js` is a robot driver for whole lessons: load it in the page in dev mode, then `await drive({ wall: 15000 })`; options `level`, `exam`, `ignore`, `nobelt`, `nosignal`, `slow`
 
 ## Code

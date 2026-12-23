@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+import { net, makeSturdy } from './net.ts'
 import { People } from './people.ts'
 import { World, YARD } from './world.ts'
 import { Post } from './post.ts'
@@ -198,8 +199,15 @@ function loop(now: number) {
   // drop resolution only if it really helps: some windows cap the frame rate for other reasons
   if (!document.hidden && !paused && scaleQ > 0) { perf.fps += (1 / dt - perf.fps) * .03; slow += dt; if (!tuned && slow > 4) { if (trial) { if (perf.fps < trial * 1.12) { scaleQ = Math.min(1, scaleQ + .2); tuned = true; size() } trial = 0 } if (!tuned && perf.fps < 45) { if (scaleQ > .65) { trial = perf.fps; scaleQ -= .2; size() } else tuned = true } slow = 0 } }
 }
+/** Size of everything the game downloads before it starts, measured at build time (vite.config.ts) */
+declare const __BYTES__: number
 async function boot() {
-  try { await Promise.all([world.load(), loadSkies()]) } catch (e) { $('lead').textContent = 'La mappa non si è caricata. Ricarica la pagina; se non basta, riavvia il simulatore.'; throw e }
+  makeSturdy(); const lead = $('lead'); let top = 0
+  net.onChange = () => { if (ready) return; top = Math.max(top, Math.min(99, Math.floor(net.bytes / __BYTES__ * 100))); lead.textContent = net.retrying ? `La connessione si è interrotta. Riprovo… ${top}%` : `Carico il quartiere… ${top}%` }
+  try { await start() } catch (e) { net.onChange = () => {}; lead.textContent = 'Il caricamento si è interrotto. Controlla la connessione e riprova. '; const b = document.createElement('button'); b.textContent = 'Riprova'; b.className = 'quiet'; b.onclick = () => location.reload(); lead.append(b); throw e }
+}
+async function start() {
+  await Promise.all([world.load(), loadSkies()])
   scene.add(world.group); traffic = new Traffic(world); people = new People(world); await people.load(t => renderer.initTexture(t)); traffic.people = people; scene.add(traffic.group, people.group); police = new Police(car, cabin, world, traffic, people, offence); teacher = new Instructor(car, cabin, world, police, people, voice, licence); teacher.onDone = showReport; teacher.showSpot = p => { const m = world.markers.spot; m.visible = !!p; if (p) m.position.set(p[0], world.height(...p), p[1]) }; traffic.onHorn = d => { sound.play('beep', Math.max(.15, 1 - d / 40)); if (teacher.active && !teacher.exam && police.t - honkT > 25) honkT = police.t, voice.say('Ci stanno aspettando. Con calma, ma muoviamoci.', 1) }; songs(); apply(true); const h = opt.home || world.start; car.place(h.x, h.z, h.yaw); for (let i = 0; i < 60; i++) car.update(1 / 60); cabin.update(.016, 0, 0); table(); world.update(0); ready = true; $('lead').textContent = 'Un vero quartiere di Roma, un’auto con il cambio manuale e un istruttore accanto a te.'; gate(); size(); requestAnimationFrame(loop)
 }
 if (import.meta.env.DEV) Object.assign(window, { sim: { tour, sound, assist, car, cabin, world, coach, input, look, perf, opt, begin, step, view, draw, cam, scene, post, phone, apply, atmosphere, get traffic() { return traffic }, get people() { return people }, get police() { return police }, get teacher() { return teacher }, music, voice, licence, dbg, get sun() { return sunDir }, renderer, get paused() { return paused } } })

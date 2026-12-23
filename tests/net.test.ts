@@ -1,0 +1,8 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { sturdy, net } from '../src/net.ts'
+const body = (n: number, breakAt = Infinity, hang = false) => new Response(new ReadableStream({ start(c) { for (let i = 0; i < n; i++) { if (i >= breakAt) { if (!hang) c.error(new TypeError('connection lost')); return } c.enqueue(new Uint8Array([i])) } c.close() } }))
+test('a file that breaks half way is fetched again, whole', async () => { let n = 0; const before = net.bytes, r = await sturdy(async () => ++n < 3 ? body(5, 2) : body(5), [1, 1, 1])('/x'); assert.deepEqual([...new Uint8Array(await r.arrayBuffer())], [0, 1, 2, 3, 4]); assert.equal(n, 3); assert.equal(net.bytes - before, 5) })
+test('a server error is tried again, a missing file is not', async () => { let n = 0; const r = await sturdy(async () => ++n < 2 ? new Response('', { status: 503 }) : body(1), [1])('/x'); assert.equal(r.status, 200); n = 0; const q = await sturdy(async () => { n++; return new Response('', { status: 404 }) }, [1])('/x'); assert.equal(q.status, 404); assert.equal(n, 1) })
+test('it gives up in the end', async () => { let n = 0; await assert.rejects(sturdy(async () => { n++; throw new TypeError('offline') }, [1, 1])('/x')); assert.equal(n, 3); assert.equal(net.retrying, 0) })
+test('a silent connection is dropped and tried again', async () => { let n = 0; const r = await sturdy(async (_, i) => { if (++n > 1) return body(2); return new Promise((_, no) => i!.signal!.addEventListener('abort', () => no(new Error('aborted')))) }, [1], 30)('/x'); assert.equal((await r.arrayBuffer()).byteLength, 2) })
