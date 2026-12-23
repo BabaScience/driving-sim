@@ -7,4 +7,4 @@ for (const e of d.elements) { const t = e.tags || {}, kind = t.shop || t.amenity
   if (!p || Math.abs(p[0]) > 870 || Math.abs(p[1]) > 870) continue
   if (t.name && kind && !/park$|parking|bus_station|garden/.test(kind)) out.shops.push({ n: t.name, k: kind, p }); if (t.highway === 'bus_stop') out.bus.push({ n: t.name, p }); if (t.railway === 'subway_entrance') out.metro = p
   if (t.amenity === 'parking_space' && q?.length === 4) { const a = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), b = Math.hypot(q[2][0] - q[1][0], q[2][1] - q[1][1]), [i, l, w] = a > b ? [0, a, b] : [1, b, a]; if (l > 3.5 && l < 7.5 && w > 1.7 && w < 4) out.bays.push([...p, +Math.atan2(q[i + 1][0] - q[i][0], -(q[i + 1][1] - q[i][1])).toFixed(3), +l.toFixed(1), +w.toFixed(1)]) } }
-fs.writeFileSync(new URL('../public/places.json', import.meta.url), JSON.stringify(out)); console.log(out.shops.length, 'shops', out.bus.length, 'stops', out.bays.length, 'bays')
+fs.writeFileSync(new URL('../data/old/places.json', import.meta.url), JSON.stringify(out)); console.log(out.shops.length, 'shops', out.bus.length, 'stops', out.bays.length, 'bays')

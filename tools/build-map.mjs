@@ -71,7 +71,7 @@ const out = {
   water, woods, pitches, pools, walls, paths, signals: pick(n => n.t.highway === 'traffic_signals'), stops: pick(n => n.t.highway === 'stop'), yields: pick(n => n.t.highway === 'give_way'),
   crossings: pick(n => n.t.highway === 'crossing'), trees: pick(n => n.t.natural === 'tree'), lamps: pick(n => n.t.highway === 'street_lamp'), stopsBus: pick(n => n.t.highway === 'bus_stop')
 }
-fs.writeFileSync(new URL('../public/map.json', import.meta.url), JSON.stringify(out))
+fs.writeFileSync(new URL('../tests/map.json', import.meta.url), JSON.stringify(out))
 console.log('road polys', out.road.length, 'holes', out.road.reduce((a, r) => a + r.h.length, 0), 'land', out.land.length, 'buildings', out.buildings.length, 'roads', roads.length, 'bridges', roads.filter(r => r.bridge).length)
 for (const r of roads) if (r.name === 'Via Rivisondoli') console.log(r.id, r.one, JSON.stringify(r.pts))
 // quick map picture for checking

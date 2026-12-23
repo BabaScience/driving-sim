@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { unpacked } from './net.ts'
 // Other cars: brand-free models by Comrade1280 and Daniel Zhabotinsky (CC BY 4.0), prepared by tools/build-cars.py. Front faces -z, origin on the ground, middle of the car.
 export type Kind = 'milano' | 'compact' | 'hatch' | 'wagon' | 'sedan' | 'minivan' | 'suv' | 'offroad'
 export const KINDS: Kind[] = ['milano', 'compact', 'hatch', 'wagon', 'sedan', 'minivan', 'suv', 'offroad']
@@ -34,7 +35,7 @@ export async function loadCars(): Promise<Record<Kind, CarShape>> {
   const lens = new THREE.MeshStandardMaterial({ map, roughness: .12, metalness: .1, envMapIntensity: 1.2, side: THREE.DoubleSide }), lensOn = lamps(new THREE.MeshStandardMaterial({ map, roughness: .12, metalness: .1, envMapIntensity: 1.2, side: THREE.DoubleSide })), glass = new THREE.MeshStandardMaterial({ color: 0x0b1013, metalness: .35, roughness: .05, transparent: true, opacity: .72, envMapIntensity: 1.3 })
   type Part = { v: number; n: number; p: number; q: number; u: number; i: number; e?: number }
   const all = await Promise.all(KINDS.map(async k => {
-    const [meta, bin, img, orm] = await Promise.all([get(k + '.json').then(r => r.json() as Promise<{ len: number; w: number; lods: Record<CarPart, Part>[] }>), get(k + '.bin').then(r => r.arrayBuffer()), pic(k + '.webp'), pic(k + '_m.webp')])
+    const [meta, bin, img, orm] = await Promise.all([get(k + '.json').then(r => r.json() as Promise<{ len: number; w: number; lods: Record<CarPart, Part>[] }>), get(k + '.bin').then(unpacked), pic(k + '.webp'), pic(k + '_m.webp')])
     const geo = (d: Part, part: CarPart) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bin, d.p, d.v * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(bin, d.q, d.v * 4), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(bin, d.u, d.v * 2), 2, true)); if (d.e !== undefined) g.setAttribute(part === 'lens' ? 'aLamp' : 'aWheel', new THREE.BufferAttribute(new Float32Array(bin, d.e, d.v * 4), 4)); g.setIndex(new THREE.BufferAttribute(d.v > 65535 ? new Uint32Array(bin, d.i, d.n) : new Uint16Array(bin, d.i, d.n), 1)); return g }
     const set = (l: Record<CarPart, Part>) => Object.fromEntries(CAR_PARTS.map(p => [p, geo(l[p], p)])) as Record<CarPart, THREE.BufferGeometry>
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d')!; g.drawImage(img, 0, 0); plate(g, PLATES[k], 1536, 912, 512, 112)

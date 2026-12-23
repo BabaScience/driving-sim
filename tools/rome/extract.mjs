@@ -1,0 +1,8 @@
+// Step 1: central Italy -> only Rome inside the ring road, saved as one compact file in data/rome (never published).
+import fs from 'node:fs'; import v8 from 'node:v8'; import { read } from './pbf.mjs'
+const T0 = Date.now(), D = new URL('../../data/rome/', import.meta.url).pathname, o = read(D + 'centro.osm.pbf', [12.35, 41.78, 12.65, 42.01], t => t.highway || t.natural === 'tree' || t.shop || t.amenity || t.railway || t.tourism || t.leisure || t.office || t.traffic_sign)
+const keep = new Set(); for (const r of o.rels) if (r.t.building || r.t.natural || r.t.landuse || r.t.leisure || r.t.waterway || r.t.water) for (const m of r.m) keep.add(m[0]); let n = 0
+for (const [id, w] of o.ways) { const t = w.t; if (!(t.highway || t.building || t.natural || t.landuse || t.leisure || t.barrier || t.amenity || t.railway || t.waterway || t.shop || keep.has(id))) o.ways.delete(id); else n += w.n.length }
+fs.writeFileSync(D + 'rome.v8', v8.serialize(o)); console.log((Date.now() - T0) / 1000 | 0, 's', o.blocks, 'blocks', o.nodes.size, 'nodes', o.tagged.length, 'tagged', o.ways.size, 'ways', o.rels.length, 'relations')
+const c = {}, L = {}, hv = [...o.ways.values()].filter(w => w.t.highway); for (const w of hv) { c[w.t.highway] = (c[w.t.highway] || 0) + 1; if (w.t.tunnel) L['tunnel ' + w.t.highway] = (L['tunnel ' + w.t.highway] || 0) + 1; if (w.t.bridge) L['bridge ' + w.t.highway] = (L['bridge ' + w.t.highway] || 0) + 1 } console.log(c, L)
+const b = [...o.ways.values()].filter(w => w.t.building); console.log('buildings', b.length, 'with levels', b.filter(w => w.t['building:levels']).length, 'with height', b.filter(w => w.t.height).length)

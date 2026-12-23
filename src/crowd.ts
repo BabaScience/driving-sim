@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { unpacked } from './net.ts'
 /** Real-looking people (Microsoft Rocketbox, MIT). Every pose is baked in a texture, so a whole crowd costs a few draw calls. */
 interface Meta { name: string; walk: number; idle: number; stride: number; secs: number; lods: { verts: number; tris: number; at: number }[] }
 export interface Kind { meta: Meta; lods: THREE.InstancedMesh[]; maps: THREE.Texture[] }
@@ -26,7 +27,7 @@ export async function loadCrowd(cap: number, shadows = true): Promise<Kind[]> {
   const pic = (u: string, srgb: boolean) => new THREE.TextureLoader().loadAsync(u).then(t => { t.flipY = false; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t })
   return Promise.all(Array.from({ length: KINDS }, async (_, k) => {
     const get = async (u: string) => { const r = await fetch(u); if (!r.ok) throw new Error(u + ' ' + r.status); return r }
-    const [meta, bin, map, normalMap] = await Promise.all([get(`people/${k}.json`).then(r => r.json() as Promise<Meta>), get(`people/${k}.bin`).then(r => r.arrayBuffer()), pic(`people/${k}_color.webp`, true), pic(`people/${k}_normal.webp`, false)]), maps: THREE.Texture[] = [map, normalMap]
+    const [meta, bin, map, normalMap] = await Promise.all([get(`people/${k}.json`).then(r => r.json() as Promise<Meta>), get(`people/${k}.bin`).then(unpacked), pic(`people/${k}_color.webp`, true), pic(`people/${k}_normal.webp`, false)]), maps: THREE.Texture[] = [map, normalMap]
     const lods = meta.lods.map(({ verts, tris, at }) => {
       const n = verts * (meta.walk + meta.idle), rows = Math.ceil(n / WIDE), data = new Int16Array(rows * WIDE * 4); data.set(new Int16Array(bin, at, n * 4))
       const poses = new THREE.DataTexture(data, WIDE, rows, THREE.RGBAIntegerFormat, THREE.ShortType); poses.internalFormat = 'RGBA16I'; poses.needsUpdate = true; maps.push(poses)

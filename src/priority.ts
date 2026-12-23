@@ -1,6 +1,6 @@
 // Who goes first at a junction (art. 145 C.d.S.). One answer for everybody: other drivers, the fines, the instructor.
 type P2 = [number, number]
-export interface Leg { to: number; road: { kind: string; w: number; one: boolean }; dir: P2; len: number }
+export interface Leg { to: number; road: { kind: string; w: number; one: boolean; ring?: boolean }; dir: P2; len: number }
 export type Turn = -1 | 0 | 1
 export type Side = 'right' | 'left' | 'front'
 /** Someone on the way to a junction: f metres to its middle, arriving in direction dir, then turning */
@@ -24,10 +24,12 @@ export class Priority {
     for (const [id, l] of into) { if (touch.get(id)!.size < 3) continue; const p = pos.get(id)!; for (const a of l) a.lamp = signals.some(s => { const x = p[0] - s.p[0], z = p[1] - s.p[1], f = x * s.dir[0] + z * s.dir[1]; return f > -4 && f < 26 && Math.abs(-x * s.dir[1] + z * s.dir[0]) < 6 && a.dir[0] * s.dir[0] + a.dir[1] * s.dir[1] > .7 }); this.at.set(id, { id, p, in: l, lit: l.some(a => a.lamp) }) }
     for (const j of this.at.values()) for (const a of j.in) { let n = a.from, to = j.id, d = a.dir, left = 0; for (let k = 0; k < 40; k++) { const p = pos.get(n)!, q = pos.get(to)!, len = Math.hypot(q[0] - p[0], q[1] - p[1]); a.street.push({ a: p, dir: d, len, left }); left += len; if (left > 46 || this.at.has(n)) break; const b = into.get(n)?.find(e => e.from !== to); if (!b) break; to = n; n = b.from; d = b.dir } }
     // a smaller road always gives way to a bigger one
-    for (const j of this.at.values()) for (const a of j.in) a.sign = j.lit ? !a.lamp : rank(a.road.kind) < top.get(j.id)! // whoever has no light waits for the ones who have green
+    for (const j of this.at.values()) for (const a of j.in) a.sign = j.lit ? !a.lamp : j.in.some(q => q.road.ring) ? !a.road.ring /* whoever is on a roundabout goes first */ : rank(a.road.kind) < top.get(j.id)! // whoever has no light waits for the ones who have green
     // each sign on the map belongs to the first junction after it
     for (const r of rules) { if (r.kind === 'noentry') continue; let best: Approach | null = null, d = 26; for (const j of this.at.values()) { const x = j.p[0] - r.p[0], z = j.p[1] - r.p[1], f = x * r.dir[0] + z * r.dir[1]; if (f < -4 || f > d || Math.abs(-x * r.dir[1] + z * r.dir[0]) > 5) continue; const a = j.in.find(q => q.dir[0] * r.dir[0] + q.dir[1] * r.dir[1] > .7); if (a) { best = a; d = f } } if (best && !best.lamp) best.sign = true }
   }
+  /** The junctions as worked out by the background worker */
+  static from(at: Map<number, Junction>) { const p = Object.create(Priority.prototype) as Priority; return Object.assign(p, { at, ways: new Map(), me: null, signal: 0, still: 0 }) }
   begin() { this.ways.clear(); this.me = null }
   add(node: number, w: Way) { const l = this.ways.get(node); if (l) l.push(w); else this.ways.set(node, [w]) }
   /** Finds the junction the player is driving towards */

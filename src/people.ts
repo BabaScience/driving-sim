@@ -3,18 +3,16 @@ import type { World } from './world.ts'
 import type { Car } from './physics.ts'
 import { SPEC } from './garage.ts'
 import { loadCrowd, type Kind } from './crowd.ts'
+import type { Zebra, Walk } from './plan.ts'
 type P2 = [number, number]
-interface Zebra { p: P2; dir: P2; w: number; sig: { state: string } | null }
 interface Walker { x: number; z: number; yaw: number; v: number; ph: number; road: number; s: number; way: 1 | -1; side: 1 | -1; off: number; mode: 'walk' | 'wait' | 'cross' | 'off'; z0: Zebra | null; t: number; rest: number; h: number; hit: number; kind: number; tint: number[]; mix: number; idle: number }
 const N = 34, NEAR = 26, TINT = [[1, 1, 1], [.62, .66, .78], [1.12, .95, .82], [.8, .9, .74], [.55, .53, .55], [1.1, 1.02, .98], [.95, .72, .68], [.72, .84, 1.02]]
 /** People on the pavements. They use the zebra crossings, and on those you must let them pass. */
 export class People {
-  list: Walker[] = []; group = new THREE.Group(); zebras: Zebra[] = []; count = N; private w: World; private crowd: Kind[] = []; private roads: { pts: P2[]; w: number; len: number; z: { s: number; q: Zebra }[] }[] = []
-  constructor(w: World) {
-    this.w = w
-    for (const c of w.map.crossings) { const n = w.nearest(...c.p); if (!n.road || n.road.kind === 'service' || n.dist > 3) continue; const sig = w.signals.find(s => Math.hypot(s.p[0] - c.p[0], s.p[1] - c.p[1]) < 14 && Math.abs(s.dir[0] * n.dir[0] + s.dir[1] * n.dir[1]) > .7) || null; this.zebras.push({ p: c.p, dir: n.dir, w: n.road.w, sig }) }
-    for (const r of w.map.roads) { if (r.kind === 'service') continue; let len = 0; const z: { s: number; q: Zebra }[] = []; for (let i = 1; i < r.pts.length; i++) { const a = r.pts[i - 1], b = r.pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (const q of this.zebras) { const t = ((q.p[0] - a[0]) * (b[0] - a[0]) + (q.p[1] - a[1]) * (b[1] - a[1])) / L; if (t >= 0 && t <= L && Math.hypot(a[0] + (b[0] - a[0]) * t / L - q.p[0], a[1] + (b[1] - a[1]) * t / L - q.p[1]) < 1.5) z.push({ s: len + t, q }) } len += L } if (len > 16) this.roads.push({ pts: r.pts, w: r.w, len, z }) }
-  }
+  list: Walker[] = []; group = new THREE.Group(); get zebras() { return this.w.zebras } count = N; private w: World; private crowd: Kind[] = []; private roads: Walk[] = []
+  constructor(w: World) { this.w = w; this.roads = w.walks }
+  /** The loaded area moved: everybody walks on along the same pavement */
+  moved(dx: number, dz: number) { const old = this.roads; this.roads = this.w.walks; const at = new Map(this.roads.map((r, i) => [r.id, i])); for (const q of this.list) { if (q.mode === 'off') continue; q.x += dx; q.z += dz; const i = at.get(old[q.road].id), z = q.z0; if (z) q.z0 = this.zebras.find(k => Math.hypot(k.p[0] - z.p[0] - dx, k.p[1] - z.p[1] - dz) < .5) || null; if (i === undefined || z && !q.z0) q.mode = 'off'; else q.road = i } }
   /** Brings the people in. Without them the pavements stay empty: nobody invisible to run over. */
   async load(ready: (t: THREE.Texture) => void) { try { this.crowd = await loadCrowd(N); for (const k of this.crowd) { k.maps.forEach(ready); this.group.add(...k.lods) } } catch (e) { console.error('people not loaded', e) } }
   private at(r: number, s: number): { p: P2; d: P2 } { const R = this.roads[r]; for (let i = 1; i < R.pts.length; i++) { const a = R.pts[i - 1], b = R.pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-6; if (s <= L || i === R.pts.length - 1) { const d: P2 = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; return { p: [a[0] + d[0] * s, a[1] + d[1] * s], d } } s -= L } return { p: R.pts[0], d: [0, 1] } }

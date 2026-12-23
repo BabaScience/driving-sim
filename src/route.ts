@@ -1,12 +1,12 @@
 export type P2 = [number, number]
-export interface Leg { to: number; dir: P2; len: number; road: { name: string; kind: string; one: boolean; w: number; lanes: number } }
+export interface Leg { to: number; dir: P2; len: number; road: { name: string; kind: string; one: boolean; w: number; lanes: number; ring?: boolean } }
 export interface Node { at: number; e: Leg }
-export interface Turn { s: number; kind: 'left' | 'right' | 'straight' | 'slightleft' | 'slightright'; name: string; node: number; angle: number }
+export interface Turn { s: number; kind: 'left' | 'right' | 'straight' | 'slightleft' | 'slightright' | /** onto a roundabout */ 'ring' | /** off it again */ 'ringout'; name: string; node: number; angle: number; exit?: number }
 /** Plans a legal drive on the street graph and gives turn-by-turn directions. */
 export class Route {
   steps: Node[] = []; turns: Turn[] = []; cum: number[] = []; length = 0; private adj: Map<number, Leg[]>; private pos: Map<number, P2>; private ok: Set<Leg>
-  constructor(adj: Map<number, Leg[]>, pos: Map<number, P2>, half = 850) {
-    this.adj = adj; this.pos = pos; const inside = (n: number) => { const p = pos.get(n); return !!p && Math.abs(p[0]) < half && Math.abs(p[1]) < half }
+  constructor(adj: Map<number, Leg[]>, pos: Map<number, P2>, half = 850, known?: Iterable<[number, number]>) {
+    this.adj = adj; this.pos = pos; if (known) { this.ok = new Set(); for (const [a, b] of known) for (const e of adj.get(a) || []) if (e.to === b) this.ok.add(e); return } const inside = (n: number) => { const p = pos.get(n); return !!p && Math.abs(p[0]) < half && Math.abs(p[1]) < half }
     // Work on directed streets, not junctions: keep the largest group you can circulate in for ever without a U-turn.
     const E: { a: number; e: Leg; out: number[]; in: number[] }[] = [], from = new Map<number, number[]>(); for (const [a, l] of adj) if (inside(a)) for (const e of l) if (e.road.kind !== 'service' && inside(e.to)) { from.set(a, [...from.get(a) || [], E.length]); E.push({ a, e, out: [], in: [] }) }
     E.forEach((q, i) => { for (const j of from.get(q.e.to) || []) if (E[j].e.dir[0] * q.e.dir[0] + E[j].e.dir[1] * q.e.dir[1] > -.6) { q.out.push(j); E[j].in.push(i) } })
@@ -14,6 +14,10 @@ export class Route {
     for (let more = true; more;) { more = false; for (const i of [...left]) if (!E[i].out.some(k => left.has(k)) || !E[i].in.some(k => left.has(k))) { left.delete(i); more = true } }
     for (const n of [...left]) { if (!left.has(n)) continue; const f = reach(n, 'out'), b = reach(n, 'in'), c = [...f].filter(k => b.has(k)); for (const k of c) left.delete(k); if (c.length > best.length) best = c } this.ok = new Set(best.map(i => E[i].e))
   }
+  /** The streets of the circuit, as pairs of points */
+  loop() { const o: [number, number][] = []; for (const [a, l] of this.adj) for (const e of l) if (this.ok.has(e)) o.push([a, e.to]); return o }
+  /** Carries on with this plan after the loaded area has moved by (dx, dz) */
+  moved(adj: Map<number, Leg[]>, pos: Map<number, P2>, known: Iterable<[number, number]>, dx: number, dz: number) { const r = new Route(adj, new Map(pos), 850, known); for (const s of this.steps) for (const n of [s.at, s.e.to]) if (!r.pos.has(n)) { const p = this.pos.get(n)!; r.pos.set(n, [p[0] + dx, p[1] + dz]) } r.steps = this.steps.map(s => ({ at: s.at, e: (adj.get(s.at) || []).find(e => e.to === s.e.to) || s.e })); r.turns = this.turns; r.cum = this.cum; r.length = this.length; return r }
   get size() { return [...this.ok].reduce((a, e) => a + e.len, 0) }
   private exits(n: number, d?: P2) { return (this.adj.get(n) || []).filter(e => e.road.kind !== 'service' && this.ok.has(e) && (!d || e.dir[0] * d[0] + e.dir[1] * d[1] > -.6)) }
   /** Plan from a position and heading. Prefers streets not used yet, and real turns. */
@@ -28,10 +32,12 @@ export class Route {
   }
   private index() {
     this.cum = [0]; this.turns = []; for (const s of this.steps) this.cum.push(this.cum[this.cum.length - 1] + s.e.len); this.length = this.cum[this.cum.length - 1]
-    for (let i = 1; i < this.steps.length; i++) { const a = this.steps[i - 1].e, b = this.steps[i].e; if ((this.adj.get(a.to) || []).filter(e => e.road.kind !== 'service' && e.dir[0] * a.dir[0] + e.dir[1] * a.dir[1] > -.6).length < 2) continue
+    for (let i = 1; i < this.steps.length; i++) { const a = this.steps[i - 1].e, b = this.steps[i].e
+      if (b.road.ring || a.road.ring) { let k = i, exit = 0; while (k < this.steps.length && this.steps[k].e.road.ring) { k++; if (k < this.steps.length && (this.adj.get(this.steps[k].at) || []).some(e => !e.road.ring && e.road.kind !== 'service')) exit++ } const o = this.steps[k]?.e, p = this.heading(i - 1, -1), q = o ? this.heading(k, 1) : p, angle = Math.atan2(p[0] * q[1] - p[1] * q[0], p[0] * q[0] + p[1] * q[1]), name = o?.road.name || ''; while (this.turns.length && this.cum[i] - this.turns[this.turns.length - 1].s < 14 && !a.road.ring) this.turns.pop(); if (!a.road.ring) this.turns.push({ s: this.cum[i], kind: 'ring', name, node: a.to, angle, exit: Math.max(1, exit) }); if (o) this.turns.push({ s: this.cum[k], kind: 'ringout', name, node: this.steps[k].at, angle }); i = Math.max(i, k); continue }
+      if ((this.adj.get(a.to) || []).filter(e => e.road.kind !== 'service' && e.dir[0] * a.dir[0] + e.dir[1] * a.dir[1] > -.6).length < 2) continue
       // curves are drawn as short pieces: compare the heading well before and after the junction
       const din = this.heading(i - 1, -1), out = this.heading(i, 1), ang = Math.atan2(din[0] * out[1] - din[1] * out[0], din[0] * out[0] + din[1] * out[1]), k = Math.abs(ang) < .42 ? 'straight' : Math.abs(ang) < .8 ? ang > 0 ? 'slightright' : 'slightleft' : ang > 0 ? 'right' : 'left'
-      const prev = this.turns[this.turns.length - 1]; if (prev && this.cum[i] - prev.s < 12 && prev.kind !== 'straight') continue; if (prev && this.cum[i] - prev.s < 12 && k !== 'straight') this.turns.pop(); this.turns.push({ s: this.cum[i], kind: k, name: b.road.name, node: a.to, angle: ang }) }
+      const prev = this.turns[this.turns.length - 1]; if (prev && this.cum[i] - prev.s < 12 && prev.kind !== 'straight' && prev.kind !== 'ringout') continue; if (prev && prev.kind !== 'ringout' && this.cum[i] - prev.s < 12 && k !== 'straight') this.turns.pop(); this.turns.push({ s: this.cum[i], kind: k, name: b.road.name, node: a.to, angle: ang }) }
   }
   private heading(i: number, way: 1 | -1): P2 { let x = 0, z = 0, l = 0; for (; i >= 0 && i < this.steps.length && l < 12; i += way) { const e = this.steps[i].e; x += e.dir[0] * e.len; z += e.dir[1] * e.len; l += e.len } const n = Math.hypot(x, z) || 1; return [x / n, z / n] }
   /** Where the car is along the route, searching near the last known place */

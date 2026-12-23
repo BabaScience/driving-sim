@@ -1,5 +1,5 @@
 # Panda driving simulator
-Manual driving practice in the browser, on real streets around Via Rivisondoli, Rome.
+Manual driving practice in the browser, on the real streets of Rome, everywhere inside the ring road (GRA).
 
 - **Open:** double-click `Start.command`, or run `npm run dev` and go to http://127.0.0.1:5199
 - **Driving lesson:** about 10 minutes with a speaking instructor: directions, pull over, emergency stop, final parking, report
@@ -21,16 +21,19 @@ Manual driving practice in the browser, on real streets around Via Rivisondoli, 
 `src/garage.ts` the six cars you can drive (engine, gears, weight, sound, interior) · `physics.ts` how a car moves · `cabin.ts` interiors and controls · `world.ts` streets, signs, parked cars · `buildings.ts` houses · `scenery.ts` street details, ground and grass · `post.ts` camera finish (contact shadows, glow) · `phone.ts` navigator · `cars.ts` other cars · `carmodel.ts` shape helpers and paint colours · `traffic.ts` drivers · `people.ts` pedestrians (where they walk) · `crowd.ts` how they are drawn · `police.ts` + `law.ts` offences, points, fines · `route.ts` + `instructor.ts` + `voice.ts` lessons · `music.ts` radio and songs · `input.ts` controller
 
 ## Data
-- Streets, buildings, shops, bus stops: © OpenStreetMap contributors, ODbL. Rebuild with `node tools/build-map.mjs` and `node tools/build-places.mjs`
-- Ground height: public elevation tiles in `data/dem`. Rebuild with `node tools/build-terrain.mjs`
-- Area: 1.76 km square. Raw map tiles come from the OpenStreetMap API (`tools/osm.mjs`)
-- Building heights, tree positions and crown sizes, meadow, earth and paved yards: measured by `tools/build-aerial.mjs` from the 2023 aerial photo served by the Regione Lazio geoportal (`tools/fetch-ortho.mjs`, files in `data/ortho`). The photo itself is not in the game. Its reuse licence is not confirmed: check before selling
+- Streets, buildings, shops, bus stops: © OpenStreetMap contributors, ODbL, from the Geofabrik extract of central Italy in `data/rome`. Rebuild all of Rome in about 100 seconds: `node tools/rome/extract.mjs`, then `node --max-old-space-size=9000 tools/rome/build.mjs`
+- Ground height: public elevation tiles (Terrain Tiles) in `data/rome/dem`
+- Area: 1,841 squares of 440 m in `public/roma`, one file each, plus `index.json` with the far hills. The page keeps 4 x 4 squares around the car and builds the next ones in a background worker (`src/build.worker.ts`), so everything else keeps running
+- Starting places: `src/places.ts`; pictures in `public/menu/zone-*.webp`
+- Big model and sky files are packed: run `node tools/pack.mjs` after rebuilding them
+- Around Via Rivisondoli only: building heights, tree positions and crown sizes, meadow, earth and paved yards were measured by `tools/build-aerial.mjs` from the 2023 aerial photo of the Region; the photo itself is not part of the game. Elsewhere heights come from the map where known and are estimated where not, and some trees are estimated
 - Photo materials and skies: Poly Haven, CC0
 - People: 12 characters and their walks from Microsoft Rocketbox (https://github.com/microsoft/Microsoft-Rocketbox), MIT licence, may be sold; `public/people/LICENSE.txt` must ship with the game. Originals (761 MB) in `data/rocketbox`, not in git. Rebuild the light versions with `tools/build-people.sh` (needs Blender). To look at them: load `tests/look.js` and `tests/people.js`, start a lesson, then `await lineUp(0, 6)`
 - Other cars: 8 brand-free models, "Generic passenger car pack" by Comrade1280 and "Milano '95 - Low poly model" by Daniel Zhabotinsky (Sketchfab, CC BY 4.0: may be sold, authors must stay named; `public/cars/LICENSE.txt` ships with the game). Originals in `data/cars`, not in git. Rebuild with `blender -b --python tools/build-cars.py`; loaded by `src/cars.ts`. See them side by side with `carRow` in `tests/cars.js`
 - Radio: live public streams of the stations; check each station's terms before selling
 
 ## Limits
+- Motorways, trunk roads and tunnels are left out; streets that cross over other streets on a bridge are drawn at ground level (about 200 places); river bridges are real
 - Fines and points in `law.ts` come from public summaries of the Codice della Strada, not the official text. An unconfirmed amount is shown as unconfirmed
 - Heights are estimates: shadow lengths calibrated on the 25 buildings whose floors the map knows; houses without a clean shadow take their neighbours' height
 - Other cars: no driver is visible behind the dark glass, there is no delivery van, and all cars of one model share one number plate

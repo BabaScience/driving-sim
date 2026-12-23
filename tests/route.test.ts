@@ -1,7 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'
 import { Route, type Leg, type P2 } from '../src/route.ts'
 import { Licence, speedOffence } from '../src/law.ts'
-const M = JSON.parse(fs.readFileSync(new URL('../public/map.json', import.meta.url), 'utf8')), adj = new Map<number, Leg[]>(), pos = new Map<number, P2>()
+const M = JSON.parse(fs.readFileSync(new URL('./map.json', import.meta.url), 'utf8')), adj = new Map<number, Leg[]>(), pos = new Map<number, P2>()
 for (const r of M.roads) for (let i = 1; i < r.nodes.length; i++) { const a = r.nodes[i - 1], b = r.nodes[i], p = r.pts[i - 1], q = r.pts[i], len = Math.hypot(q[0] - p[0], q[1] - p[1]); if (len < .01) continue; const d: P2 = [(q[0] - p[0]) / len, (q[1] - p[1]) / len]; pos.set(a, p); pos.set(b, q); const add = (x: number, e: Leg) => adj.set(x, [...adj.get(x) || [], e]); add(a, { to: b, road: r, dir: d, len }); if (!r.one) add(b, { to: a, road: r, dir: [-d[0], -d[1]], len }) }
 let seed = 1; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647
 test('routes are long enough, legal, and never need a U-turn', () => {
