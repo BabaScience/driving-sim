@@ -2,11 +2,6 @@ import { SPEC, type Car } from './physics.ts'
 import type { Input } from './input.ts'
 /** easy: the car does clutch and gears. medium: you change gear, the car does the clutch. real: you do everything. */
 export type Level = 'easy' | 'medium' | 'real'
-export const LEVELS: Record<Level, { name: string; about: string }> = {
-  easy: { name: 'Facile', about: 'Sterzi, freni, acceleri e metti le frecce. Frizione e marce le fa l’auto.' },
-  medium: { name: 'Medio', about: 'Cambi anche le marce. La frizione la fa l’auto.' },
-  real: { name: 'Reale', about: 'Fai tutto tu, con una vera frizione.' },
-}
 const cl = (v: number, a = 0, b = 1) => v < a ? a : v > b ? b : v, RPM = 30 / Math.PI
 const near = (v: number, to: number, d: number) => v + cl(to - v, -d, d)
 /** The left foot (and in Easy the right hand) that the car lends you. Runs after the controls are read, before the physics. */

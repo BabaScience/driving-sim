@@ -9,10 +9,10 @@ export type Lesson = 'pad' | 'session' | 'exam' | 'street' | 'bay' | 'parallel' 
 export interface Step { t: string; how: () => string; ok: () => boolean; skip?: string; park?: boolean; go?: boolean; eng?: boolean }
 export interface Result { title: string; sum: string; bad: string[]; good: string[]; next: string; say: string }
 export const LESSONS: Record<Lesson, { name: string; about: string }> = {
-  pad: { name: 'Impara il controller', about: 'Comincia da qui. Provi ogni pulsante, uno alla volta, con il controller sullo schermo. Circa 3 minuti.' },
-  session: { name: 'Lezione di guida', about: 'Circa 10 minuti con un istruttore che ti parla, ti dice dove andare e frena se serve.' }, exam: { name: 'Simulazione d’esame', about: 'Solo indicazioni, nessun aiuto. Con un errore grave l’esame non è superato.' },
-  street: { name: 'Prima guida', about: 'Impari ad avviare, partire, cambiare marcia e fermarti, un passo alla volta.' }, free: { name: 'Guida libera', about: 'Vai dove vuoi. Le regole valgono lo stesso.' },
-  bay: { name: 'Parcheggio a pettine', about: 'Piazzale. Ti guido a voce, passo per passo, fino dentro il riquadro blu.' }, parallel: { name: 'Parcheggio in parallelo', about: 'Piazzale. Ti guido a voce in retromarcia, nello spazio lungo il marciapiede.' }, hill: { name: 'Partenza in salita', about: 'Piazzale. Fermati sulla rampa al 12% e riparti senza tornare indietro.' },
+  pad: { name: 'Impara il controller', about: 'Provi ogni pulsante, uno alla volta. 3 minuti.' },
+  session: { name: 'Lezione di guida', about: '10 minuti con un istruttore che ti parla e frena se serve.' }, exam: { name: 'Simulazione d’esame', about: 'Solo indicazioni. Un errore grave e non passi.' },
+  street: { name: 'Prima guida', about: 'Avvii, parti, cambi marcia e ti fermi, passo per passo.' }, free: { name: 'Guida libera', about: 'Vai dove vuoi. Le regole valgono lo stesso.' },
+  bay: { name: 'Parcheggio a pettine', about: 'Ti guido a voce fino dentro il riquadro blu.' }, parallel: { name: 'Parcheggio in parallelo', about: 'In retromarcia, nello spazio lungo il marciapiede.' }, hill: { name: 'Partenza in salita', about: 'Riparti sulla rampa senza tornare indietro.' },
 }
 export class Coach {
   steps: Step[] = []; i = 0; lesson: Lesson = 'street'; done = false; stats = { stalls: 0, hits: 0, grinds: 0, faults: 0 }; private hold = 0; private last: Record<string, number> = {}; private t = 0; private hillX = 0; private hillStop = false; private back = 0; park: Park | null = null; private skipped: string[] = []; private rolled = 0; onEnd: (r: Result) => void = () => {}; reversing: () => boolean = () => false; restart: () => void = () => {}; private outT = 0; private started = false

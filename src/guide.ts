@@ -20,14 +20,17 @@ ${p('VIEW', '<circle cx="213" cy="96" r="6"/>')}${p('MENU', '<circle cx="247" cy
 <path class="ln" d="M112 21H160M112 47H154M112 98H153M300 21H348M306 47H348M278 160L346 199M193 150L112 158"/>
 ${t('LT', 108, 25, 'end')}${t('LB', 108, 51, 'end')}${t('LS', 108, 92, 'end')}${t('L3', 108, 109, 'end')}${t('UP', 108, 140, 'end')}${t('DOWN', 108, 157, 'end')}${t('LEFT', 108, 174, 'end')}${t('RIGHT', 108, 191, 'end')}
 ${t('RT', 352, 25)}${t('RB', 352, 51)}${t('Y', 352, 82)}${t('B', 352, 99)}${t('X', 352, 116)}${t('A', 352, 133)}${t('RS', 352, 192)}${t('R3', 352, 209)}${t('VIEW', 226, 230, 'end')}${t('MENU', 236, 230)}</svg>`
-    el.querySelectorAll<SVGElement>('[data-k]').forEach(e => { this.parts[e.dataset.k!] = e }); el.querySelectorAll<SVGTextElement>('[data-t]').forEach(e => { this.text[e.dataset.t!] = e }); this.gl = el.querySelector('[data-c=L]')!; this.gr = el.querySelector('[data-c=R]')!
+    el.querySelectorAll<SVGElement>('[data-k]').forEach(e => { this.parts[e.dataset.k!] = e }); el.querySelectorAll<SVGTextElement>('[data-t]').forEach(e => { this.text[e.dataset.t!] = e }); this.svg = el.querySelector('svg')!; this.gl = el.querySelector('[data-c=L]')!; this.gr = el.querySelector('[data-c=R]')!
   }
   /** Point at the buttons to press now; the rest goes quiet */
   mark(keys: string[], done = false) { const part = keys.map(k => k === 'LS' ? 'L3' : k === 'RS' ? 'R3' : k); for (const [k, e] of Object.entries(this.parts)) { e.classList.toggle('want', part.includes(k)); e.classList.toggle('done', done && part.includes(k)) } for (const [k, e] of Object.entries(this.text)) { e.classList.toggle('want', keys.includes(k)); e.classList.toggle('dim', !keys.includes(k)) } }
-  private gl: SVGElement; private gr: SVGElement
+  private gl: SVGElement; private gr: SVGElement; private svg: SVGSVGElement; private saidAt = 0; said = ''
+  /** Small: just the controller, without the names around it */
+  small(on: boolean) { this.svg.setAttribute('viewBox', on ? '112 4 236 210' : '-54 2 568 242'); this.svg.classList.toggle('small', on) }
   update(level: Level, pad: Gamepad) {
     if (level !== this.level) { this.level = level; const pre: Record<string, string> = { UP: '↑ ', DOWN: '↓ ', LEFT: '← ', RIGHT: '→ ', A: 'A: ', B: 'B: ', X: 'X: ', Y: 'Y: ', L3: 'Clic: ', R3: 'Clic: ', VIEW: '◀ ', MENU: '▶ ' }; for (const [k, e] of Object.entries(this.text)) { e.textContent = (pre[k] || '') + BUTTONS[level][k]; e.classList.toggle('sig', /^Freccia/.test(BUTTONS[level][k])) } for (const [k, e] of Object.entries(this.parts)) e.classList.toggle('sig', /^Freccia/.test(BUTTONS[level][k])) }
-    for (const [k, e] of Object.entries(this.parts)) e.classList.toggle('on', (pad.buttons[IDX[k]]?.value || 0) > .15)
+    for (const [k, e] of Object.entries(this.parts)) { const on = (pad.buttons[IDX[k]]?.value || 0) > .15; e.classList.toggle('on', on); if (on) { this.said = BUTTONS[level][k]; this.saidAt = performance.now() } }
+    if (this.said && performance.now() - this.saidAt > 1100) this.said = ''
     this.gl.setAttribute('transform', `translate(${(pad.axes[0] || 0) * 7} ${(pad.axes[1] || 0) * 7})`); this.gr.setAttribute('transform', `translate(${(pad.axes[2] || 0) * 7} ${(pad.axes[3] || 0) * 7})`)
   }
 }

@@ -5,13 +5,15 @@ Manual driving practice in the browser, on real streets around Via Rivisondoli, 
 - **Driving lesson:** about 10 minutes with a speaking instructor: directions, pull over, emergency stop, final parking, report
 - **Mock driving test:** directions only; one serious mistake fails it
 - **Music:** turn the key, press the radio, turn the right knob to change station. Add your own songs in the menu; they stay in this browser
-- **Levels:** Easy (car does clutch and gears), Medium (car does the clutch), Real. Button lists live in `src/guide.ts`, the lent foot in `src/assist.ts`
+- **Level:** players only get Real (you work the clutch and gears). Easy and Medium still exist in the code for tests. Button lists live in `src/guide.ts`, the lent foot in `src/assist.ts`
 - **Controller test:** load `tests/pad.js` in the page in dev mode, then `await padTest()`
-- **Controller tutorial:** `src/tutorial.ts`, one step per button and level; with a controller connected it opens the other lessons. Test: load `tests/tour.js`, then `await tourTest("easy")`
+- **Controller tutorial:** `src/tutorial.ts`, one step per button and level; with a controller connected the menu offers it first. Test: load `tests/tour.js`, then `await tourTest('real')`
 - **Language:** everything the driver reads or hears is Italian; code and tests stay in English
 - **Right of way:** `src/priority.ts` decides who goes first at every junction (sign, then bigger road, then the right; a left turn waits for oncoming cars). The other drivers, the fines, the instructor and the robot driver all ask it. Side streets that meet a bigger road without a sign on OpenStreetMap get a give-way sign: these are assumed, not checked on site
 - **Parking coach:** `src/parking.ts` gives one instruction at a time from where the car really is, and learns how early to say stop. Test every lesson with a driver that only obeys the coach: load `tests/lessons.js`, then `await lessonTest('bay', 'easy')`; `{react: .9}` makes the driver slow, `{wobble: 1}` clumsy
 - **Sound:** `src/enginevoice.ts` computes engine, starter, gear whine and horn; no recordings. `tests/sound.test.ts` measures it
+- **Menu:** cards over a slow camera moving through the streets (`src/showcase.ts`); `src/menupad.ts` lets the controller choose. Card pictures are screenshots in `public/menu`
+- **App:** `public/app.webmanifest`, icons in `public/icons`. `tools/sw.js` keeps the whole game on the computer; the build fills in its file list. A new version downloads only changed files and asks before switching. `src/app.ts` has install and full screen (key T)
 - **Loading:** `src/net.ts` fetches a file again when it breaks or goes silent, and drives the percentage in the menu.
 - **Tests:** `npm test` (car physics, routes, licence rules). `tests/drive.js` is a robot driver for whole lessons: load it in the page in dev mode, then `await drive({ wall: 15000 })`; options `level`, `exam`, `ignore`, `nobelt`, `nosignal`, `slow`
 

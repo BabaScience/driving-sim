@@ -1,4 +1,4 @@
-// Takes the whole controller tour with a pretend controller. Load it in the page in dev mode, then `await tourTest('easy')`.
+// Takes the whole controller tour with a pretend controller. Load it in the page in dev mode, then `await tourTest('real')`.
 window.tourTest = async level => {
   const { car, opt, tour, input } = sim, real = navigator.getGamepads, P = { id: 'test', index: 9, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ value: 0, pressed: false })) }, set = (n, v) => { const i = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 }[n]; P.buttons[i] = { value: v, pressed: v > .5 } }, clear = () => { for (const k of ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'VIEW', 'L3', 'R3', 'UP', 'DOWN', 'LEFT', 'RIGHT']) set(k, 0); P.axes.fill(0) }, log = []
   navigator.getGamepads = () => [P]; opt.level = level; opt.learned = {}; clear(); sim.begin('pad'); let last = null, t = 0, n = 0, R = level === 'real'
