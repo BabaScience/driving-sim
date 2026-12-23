@@ -22,9 +22,9 @@ const hash = (i: number, j: number) => { let n = Math.imul(i, 374761393) + Math.
 export function noise(x: number, z: number) { const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return (hash(i, j) * (1 - a) + hash(i + 1, j) * a) * (1 - b) + (hash(i, j + 1) * (1 - a) + hash(i + 1, j + 1) * a) * b }
 /** Lay finished scenery on the ground. Anything marked level (buildings, cars) already has its height. */
 export function drape(root: THREE.Object3D) {
-  const m = new THREE.Matrix4()
+  const m = new THREE.Matrix4(), done = new Set<unknown>() // near and far versions share one list of places: lift it once
   for (const o of root.children) { if (o.userData.level) continue
-    if (o instanceof THREE.InstancedMesh) { for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); m.elements[13] += terrain(m.elements[12], m.elements[14]); o.setMatrixAt(i, m) } o.computeBoundingSphere() }
+    if (o instanceof THREE.InstancedMesh) { if (done.has(o.instanceMatrix)) { o.computeBoundingSphere(); continue } done.add(o.instanceMatrix); for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); m.elements[13] += terrain(m.elements[12], m.elements[14]); o.setMatrixAt(i, m) } o.computeBoundingSphere() }
     else if (o instanceof THREE.Mesh && o.position.lengthSq() === 0) { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + terrain(p.getX(i), p.getZ(i))); p.needsUpdate = true; o.geometry.computeBoundingSphere() }
     else o.position.y += terrain(o.position.x, o.position.z) }
 }

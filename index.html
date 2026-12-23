@@ -17,10 +17,13 @@
 <div id="veil"></div><main id="menu"><div class="hall">
   <header class="top"><h1 class="plaque">SCUOLA GUIDA<small>Via Rivisondoli, Roma</small></h1><p class="lead" id="lead" role="status">Carico il quartiere…</p><i id="load"><u id="loadB"></u></i></header>
   <button id="resume" hidden>Torna in auto</button>
+  <button id="myCar" disabled><img id="myPic" src="./menu/car-panda.webp" alt="" width="480" height="270"><span class="who"><small>La tua auto</small><b id="myName">Panda 1.2</b><span id="myFig"></span></span><span class="swap">Cambia auto</span></button>
   <div id="lessons"></div>
   <nav class="bar" aria-label="Opzioni"><p id="padChip" role="status"></p><button id="goPad" class="quiet">Comandi</button><button id="goOpts" class="quiet">Impostazioni</button><button id="goMusic" class="quiet">Musica</button><button id="goFull" class="quiet">Schermo intero</button><button id="goApp" class="quiet">Installa l’app</button><button id="goInfo" class="quiet">Informazioni</button></nav>
   <p id="fresh" hidden>È pronta una versione nuova. <button id="goFresh" class="quiet">Aggiorna adesso</button></p>
 </div></main>
+<section class="panel" id="pCars" hidden role="dialog" aria-modal="true" aria-labelledby="pCarsT"><div class="card wide"><header><h2 id="pCarsT">Scegli la tua auto</h2><button class="quiet close" aria-label="Chiudi">Chiudi</button></header>
+  <p id="carNote">Ogni auto ha il suo motore, le sue marce, il suo peso e il suo suono.</p><div id="cars"></div></div></section>
 <section class="panel" id="pPad" hidden role="dialog" aria-modal="true" aria-labelledby="pPadT"><div class="card"><header><h2 id="pPadT">Comandi</h2><button class="quiet close" aria-label="Chiudi">Chiudi</button></header>
   <p id="padName" role="status"></p><button id="padSet" class="quiet">Configura il controller</button><button id="padSkip" class="quiet" hidden>Salta questo</button><button id="padReset" class="quiet" hidden>Annulla la configurazione</button>
     <div class="bars"><label>Sterzo<i><u id="bS"></u></i></label><label>Frizione<i><u id="bC"></u></i></label><label>Freno<i><u id="bB"></u></i></label><label>Gas<i><u id="bG"></u></i></label></div>

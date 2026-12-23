@@ -4,7 +4,7 @@ import type { Target } from './world.ts'
 export interface Advice { id: string; t: string; how: string; now?: boolean }
 type Phase = 'go' | 'stop1' | 'back1' | 'lock1' | 'turn1' | 'stop2' | 'lock2' | 'turn2' | 'stop3' | 'straight' | 'in' | 'stop4' | 'redo' | 'adjust' | 'undo1' | 'undo2' | 'bad'
 /** Rear axle turning radius at full lock, and where the axle and the middle of the car are from its centre of mass. */
-const R = (SPEC.a + SPEC.b) / Math.tan(SPEC.lock), MID = (SPEC.front - SPEC.rear) / 2
+let R = 0, MID = 0; const LEN = () => SPEC.front + SPEC.rear
 const it = (n: number) => n.toFixed(1).replace('.', ',')
 /** Talks the driver through a parking manoeuvre: straight, full lock, back, and so on, from where the car really is. */
 export class Park {
@@ -12,18 +12,18 @@ export class Park {
   /** How far this driver rolls after hearing "stop", in seconds of travel. Learned at every stop. */
   private late0 = .75; private v0 = 0; private run = 0
   car: Car; t: Target; bay: boolean; reversing: () => boolean; hb: () => boolean; restart: () => void; key: { back: string; fwd: string; hb: string; first: string }
-  constructor(car: Car, t: Target, reversing: () => boolean, hb: () => boolean, restart: () => void, key: { back: string; fwd: string; hb: string; first: string }) { this.car = car; this.t = t; this.bay = t.name === 'bay'; this.reversing = reversing; this.hb = hb; this.restart = restart; this.key = key }
+  constructor(car: Car, t: Target, reversing: () => boolean, hb: () => boolean, restart: () => void, key: { back: string; fwd: string; hb: string; first: string }) { R = (SPEC.a + SPEC.b) / Math.tan(SPEC.lock); MID = (SPEC.front - SPEC.rear) / 2; this.car = car; this.t = t; this.bay = t.name === 'bay'; this.reversing = reversing; this.hb = hb; this.restart = restart; this.key = key }
   /** Where the middle of the car is, seen from the box: f forward, r right (metres), a turned right (radians), rf/rr the rear axle. */
   pose() {
     const c = this.car, t = this.t, s = Math.sin(t.yaw), k = Math.cos(t.yaw), at = (o: number) => { const dx = c.x + Math.sin(c.yaw) * o - t.x, dz = c.z - Math.cos(c.yaw) * o - t.z; return [dx * s - dz * k, dx * k + dz * s] }
     const [f, r] = at(MID), [rf, rr] = at(-SPEC.b), a = Math.atan2(Math.sin(c.yaw - t.yaw), Math.cos(c.yaw - t.yaw)); return { f, r, a, rf, rr }
   }
-  get inside() { const p = this.pose(), t = this.t; return Math.abs(p.f) < (t.len - 3.65) / 2 + .2 && Math.abs(p.r) < (t.w - 1.6) / 2 + .2 && Math.abs(Math.sin(p.a)) < .14 }
+  get inside() { const p = this.pose(), t = this.t; return Math.abs(p.f) < Math.max(.25, (t.len - LEN()) / 2 + .2) && Math.abs(p.r) < (t.w - 2 * SPEC.halfW) / 2 + .2 && Math.abs(Math.sin(p.a)) < .14 }
   /** What is still wrong, in words. */
   off() {
     const p = this.pose(), t = this.t, o: string[] = [], far = Math.hypot(p.f, p.r); if (far > 4) return `mancano ancora ${Math.round(far)} metri`
     const cm = (v: number) => `${Math.round(Math.abs(v) * 10) * 10} centimetri`, flip = Math.cos(p.a) < 0 ? -1 : 1
-    if (Math.abs(p.r) >= (t.w - 1.6) / 2 + .18) o.push(`${cm(p.r)} troppo a ${p.r * flip > 0 ? 'destra' : 'sinistra'}`); if (Math.abs(p.f) >= (t.len - 3.65) / 2 + .15) o.push(`${cm(p.f)} troppo ${p.f * flip > 0 ? 'avanti' : 'indietro'}`)
+    if (Math.abs(p.r) >= (t.w - 2 * SPEC.halfW) / 2 + .18) o.push(`${cm(p.r)} troppo a ${p.r * flip > 0 ? 'destra' : 'sinistra'}`); if (Math.abs(p.f) >= Math.max(.22, (t.len - LEN()) / 2 + .15)) o.push(`${cm(p.f)} troppo ${p.f * flip > 0 ? 'avanti' : 'indietro'}`)
     const g = Math.round(Math.abs(Math.asin(Math.sin(p.a))) * 57.3); if (g >= 8) o.push(`l’auto è storta di ${g} gradi`); return o.join(', e ') || 'ci sei quasi'
   }
   private left(p = this.pose()) { if (this.bay) return -R - p.rr; const D = Math.max(.3, -p.r); this.theta = Math.acos(Math.max(-1, 1 - D / (2 * R))); return -MID - SPEC.b + 2 * R * Math.sin(this.theta) - p.rf + .35 }
@@ -51,7 +51,7 @@ export class Park {
       case 'lock2': if (full(-1)) go('turn2'); break
       case 'turn2': if (-p.a < lead / R + .01) go('stop3'); break
       case 'stop3': if (still) go(p.a > .11 + this.undos * .03 ? (this.undos++, 'undo2') : p.a < -.13 ? 'turn2' : 'straight'); break
-      case 'straight': if (Math.abs(st) < .12) go(this.bay ? 'in' : Math.abs(p.r) < (this.t.w - 1.6) / 2 + .2 && Math.abs(Math.sin(p.a)) < .14 ? 'adjust' : 'bad'); break
+      case 'straight': if (Math.abs(st) < .12) go(this.bay ? 'in' : Math.abs(p.r) < (this.t.w - 2 * SPEC.halfW) / 2 + .2 && Math.abs(Math.sin(p.a)) < .14 ? 'adjust' : 'bad'); break
       case 'in': { this.steerWord(p.r * .5 + p.a, dt, .1); if (p.f < -4 && (Math.abs(p.r) > 1.7 || Math.abs(p.a) > .7)) go('bad'); else if (p.f > -4 && p.f < -1 && (Math.abs(p.r) > .55 || Math.abs(p.a) > .26)) go(this.redos++ > 1 ? 'bad' : 'redo'); else if (p.f > -lead - .1) go('stop4'); break }
       case 'stop4': if (still && !this.inside) go(p.f < -.6 && Math.abs(p.r) < .5 ? 'in' : p.f > .8 && Math.abs(p.r) < .5 && Math.abs(p.a) < .14 ? 'adjust' : this.redos++ > 1 ? 'bad' : 'redo'); break
       case 'redo': if (p.f < -7.5) { this.word = ''; go('in') } break

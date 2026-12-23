@@ -1,4 +1,5 @@
 import type { Car } from './physics.ts'
+import { SPEC } from './garage.ts'
 import type { Cabin } from './cabin.ts'
 import type { World, Rule } from './world.ts'
 import type { Traffic, Other } from './traffic.ts'
@@ -16,6 +17,8 @@ export class Police {
   reset() { this.t = 0; this.excuse = -99; this.last = {}; this.hold = {}; this.stopped.clear(); this.hist = []; this.still = 99; this.lastSignal = { '-1': -99, 1: -99 }; this.top = null; this.owed.t = -99; this.prev = { x: this.car.x, z: this.car.z } }
   private once(id: LawId | 'pavement', gap: number) { if (this.t - (this.last[id] ?? -99) < gap) return; this.last[id] = this.t; this.report(id) }
   private keep(k: string, on: boolean, dt: number, s: number) { this.hold[k] = on ? (this.hold[k] || 0) + dt : 0; return this.hold[k] > s }
+  /** Has the driver already stopped at this line? */
+  halted(r: object) { return this.t - (this.stopped.get(r) ?? -99) < 25 }
   /** Is something moving across in front of a line we are about to pass? */
   busy(me: { x: number; z: number; yaw: number }) { const s = Math.sin(me.yaw), k = -Math.cos(me.yaw), x = me.x + s * 6.5, z = me.z + k * 6.5; return this.tr.cars.some(q => { if (!q.on || q.v < 2) return false; const a = Math.sin(q.yaw), b = -Math.cos(q.yaw); if (Math.abs(a * s + b * k) > .7) return false; const dx = x - q.x, dz = z - q.z, f = dx * a + dz * b, l = Math.abs(dx * -b + dz * a); return l < 4.5 && f > -2 && f < q.v * 2.1 + 2 }) }
   /** True when the road itself curved and there was no straighter way to go */
@@ -23,7 +26,7 @@ export class Police {
   update(dt: number) {
     this.t += dt; const c = this.car, s = this.cab.sw, v = c.kmh, w = this.w, sin = Math.sin(c.yaw), cos = -Math.cos(c.yaw), on = this.on && c.x < 1000; if (s.signal) this.lastSignal[s.signal] = this.t; const sig = (d: number, sec: number) => this.t - this.lastSignal[d] < sec
     // what is in front, for following distance and the instructor's brake
-    let best: Ahead | null = null; const see = (x: number, z: number, half: number, wide: number, vv: number, person: boolean, side = 0) => { const dx = x - c.x, dz = z - c.z, f = dx * sin + dz * cos, r = dx * -cos + dz * sin; if (f < 1.5 || f > 60 || Math.abs(r - Math.tan(c.c.steer * .35) * f * f * .16) > wide + .82) return; const gap = f - half - 1.65; if (!best || gap < best.gap) best = { f, gap, v: vv, person, leaving: Math.abs(side) > 1.5 && r * side > -.5 && Math.abs(r + side) > wide * .7 + .82 } }
+    let best: Ahead | null = null; const see = (x: number, z: number, half: number, wide: number, vv: number, person: boolean, side = 0) => { const dx = x - c.x, dz = z - c.z, f = dx * sin + dz * cos, r = dx * -cos + dz * sin; if (f < 1.5 || f > 60 || Math.abs(r - Math.tan(c.c.steer * .35) * f * f * .16) > wide + SPEC.halfW + .02) return; const gap = f - half - SPEC.front + .05; if (!best || gap < best.gap) best = { f, gap, v: vv, person, leaving: Math.abs(side) > 1.5 && r * side > -.5 && Math.abs(r + side) > wide * .7 + SPEC.halfW + .02 } }
     for (const q of this.tr.cars as Other[]) if (q.on) { const a = Math.sin(q.yaw) * sin - Math.cos(q.yaw) * cos, al = Math.abs(a); see(q.x, q.z, q.len / 2 * al + q.w / 2 * (1 - al), q.w / 2 * al + q.len / 2 * (1 - al), q.v * a, false, q.v * (-Math.sin(q.yaw) * cos - Math.cos(q.yaw) * sin)) } for (const q of this.ppl.list) if (q.mode === 'cross') see(q.x, q.z, .3, .4, 0, true); this.ahead = best
     w.priority.signal = s.signal; const M = w.priority.me, B = M && w.priority.blocker(M.j.id, M.way); this.give = M && B ? { f: M.way.f, side: B.side, way: B.way } : null
     if (M) { const own = w.priority.approach(M.j, M.way.dir), q = B?.way; if (q && q.v > 2 && q.f > 2 && q.f / q.v < 2.5) this.owed = { t: this.t, who: q.who } /* it was coming; it may brake to save you, and that still counts */; if (on && !own.sign /* a sign has its own check below */ && this.wasJ === M.j.id && this.wasF > 6 && M.way.f <= 6 && c.speed > 1.5 && this.t - this.owed.t < 1.2 && w.priority.ways.get(M.j.id)?.some(k => k.who === this.owed.who && k.f > 1)) this.once('yield', 6); this.wasF = M.way.f; this.wasJ = M.j.id } else this.wasJ = 0
@@ -36,7 +39,7 @@ export class Police {
     if (this.keep('belt', !s.belt && v > 6, dt, 2)) this.once('belt', 60); if (this.keep('lit', w.night > .5 && s.lights < 2 && v > 6, dt, 4)) this.once('lights', 60)
     if (Math.abs(v) < .5) this.still += dt; else if (v > 6 && this.still) { if (this.still > 4 && this.cab.wasParked && !sig(-1, 9) && !sig(1, 9)) this.once('signal', 9); if (this.still) this.cab.wasParked = false; this.still = 0 } if (this.cab.hbOn && this.still > 3) this.cab.wasParked = w.isRoad(c.x, c.z) && !w.isRoad(c.x + -cos * 2.6, c.z + sin * 2.6)
     const A = this.ahead as Ahead | null; if (this.keep('gap', !!A && !A.person && v > 24 && A.gap > 0 && A.gap < c.speed * .5 && A.v > 3, dt, 2.2)) this.once('gap', 15)
-    const nose = { x: c.x + sin * 1.6, z: c.z + cos * 1.6 }, pr = this.prev, mx = c.x - pr.x, mz = c.z - pr.z, moved = Math.hypot(mx, mz)
+    const nose = { x: c.x + sin * (SPEC.front - .1), z: c.z + cos * (SPEC.front - .1) }, pr = this.prev, mx = c.x - pr.x, mz = c.z - pr.z, moved = Math.hypot(mx, mz)
     const cross = (p: P2, d: P2, wd: number) => { const f = (x: number, z: number) => (x - p[0]) * d[0] + (z - p[1]) * d[1], a = f(nose.x - mx, nose.z - mz), b = f(nose.x, nose.z), side = Math.abs(-(nose.x - p[0]) * d[1] + (nose.z - p[1]) * d[0]); return moved < 3 && a <= 0 && b > 0 && side < wd / 2 + 1 && sin * d[0] + cos * d[1] > .75 }
     for (const q of w.signals) if (q.state === 'red' && cross(q.p, q.dir, q.w)) this.once('red', 5)
     for (const r of w.rules as Rule[]) { const d = Math.hypot(nose.x - r.p[0], nose.z - r.p[1]); if (r.kind === 'stop' && d < 7 && Math.abs(v) < .8) this.stopped.set(r, this.t); if (cross(r.p, r.dir, r.w)) { if (r.kind === 'noentry') this.once('noentry', 8); else { if (r.kind === 'stop' && this.t - (this.stopped.get(r) ?? -99) > 25) this.once('stop', 5); else if (this.busy(c)) this.once('yield', 6) } } }

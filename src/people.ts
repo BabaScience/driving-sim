@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { World } from './world.ts'
 import type { Car } from './physics.ts'
+import { SPEC } from './garage.ts'
 import { loadCrowd, type Kind } from './crowd.ts'
 type P2 = [number, number]
 interface Zebra { p: P2; dir: P2; w: number; sig: { state: string } | null }
@@ -43,5 +44,5 @@ export class People {
     for (const k of C) for (const m of k.lods) if (m.visible = m.count > 0) { m.instanceMatrix.needsUpdate = true; m.geometry.attributes.aPose.needsUpdate = true; m.geometry.attributes.aTint.needsUpdate = true }
   }
   /** Distance from a person to the car body, negative when touching */
-  touch(car: Car) { let best = 99, who: Walker | null = null; for (const q of this.list) { if (q.mode === 'off') continue; const dx = q.x - car.x, dz = q.z - car.z, f = dx * Math.sin(car.yaw) - dz * Math.cos(car.yaw), r = dx * Math.cos(car.yaw) + dz * Math.sin(car.yaw), d = Math.hypot(Math.max(0, Math.abs(f) - 1.82), Math.max(0, Math.abs(r) - .8)); if (d < best) { best = d; who = q } } return { d: best - .2, who } }
+  touch(car: Car) { let best = 99, who: Walker | null = null; for (const q of this.list) { if (q.mode === 'off') continue; const dx = q.x - car.x, dz = q.z - car.z, f = dx * Math.sin(car.yaw) - dz * Math.cos(car.yaw), r = dx * Math.cos(car.yaw) + dz * Math.sin(car.yaw), d = Math.hypot(Math.max(0, Math.abs(f - (SPEC.front - SPEC.rear) / 2) - (SPEC.front + SPEC.rear) / 2), Math.max(0, Math.abs(r) - SPEC.halfW)); if (d < best) { best = d; who = q } } return { d: best - .2, who } }
 }

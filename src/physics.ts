@@ -4,24 +4,17 @@ export interface Ground { height(x: number, z: number): number; grip(x: number, 
 export interface Seg { ax: number; az: number; bx: number; bz: number }
 export type Contacts = (x: number, z: number, r: number) => Seg[]
 
-export const SPEC = {
-  mass: 1015, izz: 1250, ipitch: 1150, iroll: 330,
-  a: 0.98, b: 1.32, track: 1.41, cg: 0.54, R: 0.283, // axle distances from the centre of mass, tyre radius
-  gears: { '-1': -3.818, 0: 0, 1: 3.909, 2: 2.158, 3: 1.345, 4: 0.974, 5: 0.766 } as Record<string, number>,
-  final: 3.73, idle: 820, redline: 6300, lock: 0.56, wheelTurns: 500 * Math.PI / 180,
-  halfW: 0.80, front: 1.70, rear: 1.95, engineI: 0.14, wheelI: 0.75, kf: 21000, kr: 19000, c: 1900,
-}
+import { SPEC } from './garage.ts'
+export { SPEC }
 const RPM = 30 / Math.PI, G = 9.81
 const clamp = (v: number, a: number, b: number) => v < a ? a : v > b ? b : v
-// 1.2 petrol: 69 hp at 5500, 102 Nm at 3000
-const CURVE = [[0, 0], [400, 38], [800, 70], [1500, 86], [2200, 97], [3000, 102], [4000, 98], [5000, 91], [5500, 88], [6200, 72], [6800, 0]]
 export function maxTorque(rpm: number) {
-  for (let i = 1; i < CURVE.length; i++) if (rpm < CURVE[i][0]) { const [a, ta] = CURVE[i - 1], [b, tb] = CURVE[i]; return ta + (tb - ta) * (rpm - a) / (b - a) }
+  const CURVE = SPEC.curve; for (let i = 1; i < CURVE.length; i++) if (rpm < CURVE[i][0]) { const [a, ta] = CURVE[i - 1], [b, tb] = CURVE[i]; return ta + (tb - ta) * (rpm - a) / (b - a) }
   return 0
 }
 /** How much torque the clutch can carry. pedal: 0 = foot off, 1 = on the floor. Bites between 0.68 and 0.32. */
 export const BITE = [0.32, 0.68]
-export function clutchCapacity(pedal: number) { const e = clamp((BITE[1] - pedal) / (BITE[1] - BITE[0]), 0, 1); return 210 * e * e * (1.6 - 0.6 * e) }
+export function clutchCapacity(pedal: number) { const e = clamp((BITE[1] - pedal) / (BITE[1] - BITE[0]), 0, 1); return SPEC.clutch * e * e * (1.6 - 0.6 * e) }
 
 export interface Controls { throttle: number; brake: number; clutch: number; handbrake: number; steer: number }
 export class Car {
@@ -30,7 +23,7 @@ export class Car {
   gear = 0; engineOn = false; ignition = false; cranking = false; we = 0
   w = [0, 0, 0, 0]; dx = [0, 0, 0, 0]; dy = [0, 0, 0, 0]; load = [2500, 2500, 2500, 2500]; comp = [0, 0, 0, 0]; slip = [0, 0, 0, 0]
   c: Controls = { throttle: 0, brake: 0, clutch: 0, handbrake: 1, steer: 0 }
-  accF = 0; accR = 0; stalled = false; impact = 0; kerb = 0; clutchSlip = 0; clutchTorque = 0; abs = false; fuel = 0.72; temp = 0.12; odo = 48213.4; bias = 0
+  accF = 0; accR = 0; stalled = false; impact = 0; kerb = 0; clutchSlip = 0; clutchTorque = 0; abs = false; fuel = 0.72; temp = 0.12; /** how far the turbo has spun up */ boost = 0; odo = 48213.4; bias = 0
   guard = false // the lent left foot: opens the clutch in time so the engine cannot stall
   private absT = 0
   ground: Ground; contacts: Contacts
@@ -42,7 +35,7 @@ export class Car {
     Object.assign(this, { x, z, yaw, vx: 0, vz: 0, vy: 0, wy: 0, wp: 0, wr: 0, pitch: 0, roll: 0, accF: 0, accR: 0 })
     this.w.fill(0); this.dx.fill(0); this.dy.fill(0)
     const h = this.corners().map(([px, pz]) => this.ground.height(px, pz))
-    this.y = (h[0] + h[1] + h[2] + h[3]) / 4 - 0.115
+    this.y = (h[0] + h[1] + h[2] + h[3]) / 4 - SPEC.sag
     this.pitch = Math.atan(((h[0] + h[1]) - (h[2] + h[3])) / 2 / (SPEC.a + SPEC.b)); this.roll = Math.atan(((h[0] + h[2]) - (h[1] + h[3])) / 2 / SPEC.track)
   }
   corners() {
@@ -60,26 +53,28 @@ export class Car {
     const S = SPEC, s = Math.sin(this.yaw), c = Math.cos(this.yaw), C = this.c
     let vf = this.vx * s - this.vz * c, vr = this.vx * c + this.vz * s
     // --- engine and clutch
-    const rpm = this.we * RPM, k = this.ratio, wAxle = (this.w[0] + this.w[1]) / 2, wIn = wAxle * k
-    if (this.guard && this.engineOn && rpm < 640) C.clutch = 1
+    const rpm = this.we * RPM, k = this.ratio, q = S.drive, wF = (this.w[0] + this.w[1]) / 2, wR = (this.w[2] + this.w[3]) / 2, wAxle = wF * q + wR * (1 - q), heavy = S.mass / 1015, wIn = wAxle * k
+    if (this.guard && this.engineOn && rpm < S.idle * .78) C.clutch = 1
     let te = 0
     if (this.engineOn) {
-      const idle = clamp((S.idle + (1 - this.temp * 2) * 120 + 30 - rpm) / 190, 0, 0.62)
-      const thr = rpm > S.redline ? 0 : Math.min(1, C.throttle + idle * (1 - C.throttle))
-      te = maxTorque(rpm) * thr
-      te -= (7 + rpm * 0.0042) * (1 - thr * 0.6) + (thr < 0.02 && rpm > 1100 ? 9 : 0)
-      if (rpm < 430) { this.engineOn = false; this.stalled = true }
+      const idle = clamp((S.idle + (1 - this.temp * 2) * 120 + 30 - rpm) / 190, 0, S.idleHelp)
+      let thr = rpm > S.redline ? 0 : Math.min(1, C.throttle + idle * (1 - C.throttle))
+      // traction control closes the throttle when the driven wheels run away from the road
+      if (S.tcs && this.gear) { const over = wAxle * S.R - (vf + Math.sign(k) * .5) - Math.abs(vf) * .06; if (over * Math.sign(k) > 0) thr *= clamp(1 - over * Math.sign(k) * .55, .06, 1) }
+      if (S.turbo) { const to = thr * clamp((rpm - 900) / 700, 0, 1); this.boost += (to - this.boost) * dt / (to > this.boost ? S.turbo.lag : .22); te = maxTorque(rpm) * thr * (rpm < 1100 ? 1 : 1 - (1 - S.turbo.base) * clamp(thr - this.boost, 0, 1)) } else te = maxTorque(rpm) * thr
+      te -= ((7 + rpm * 0.0042) * (1 - thr * 0.6) + (thr < 0.02 && rpm > 1100 ? 9 : 0)) * S.fric
+      if (rpm < S.idle * .525) { this.engineOn = false; this.stalled = true }
     } else {
-      te = -Math.sign(this.we) * Math.min(Math.abs(this.we) * S.engineI / dt, 22 + Math.abs(rpm) * 0.004)
-      if (this.cranking && this.ignition) { te = (270 - rpm) * 0.9; if (rpm > 235) { this.engineOn = true; this.stalled = false; this.cranking = false; this.we = 950 / RPM } }
+      te = -Math.sign(this.we) * Math.min(Math.abs(this.we) * S.engineI / dt, (22 + Math.abs(rpm) * 0.004) * S.fric)
+      if (this.cranking && this.ignition) { te = (270 - rpm) * 0.9 * Math.max(1, S.fric); if (rpm > 235) { this.engineOn = true; this.stalled = false; this.cranking = false; this.we = (S.idle + 130) / RPM } }
       else if (this.ignition && rpm > 650 && Math.abs(this.speed) > 2) { this.engineOn = true; this.stalled = false } // bump start
     }
     let tc = 0; const cap = this.gear ? clutchCapacity(C.clutch) : 0
     const rel = this.we - wIn
-    if (cap > 0) { const ivw = 2 * S.wheelI / (k * k); tc = clamp(rel / (1 / S.engineI + 1 / ivw) / dt * 0.5, -cap, cap) }
+    if (cap > 0) { const ivw = (q > 0 && q < 1 ? 4 : 2) * S.wheelI / (k * k); tc = clamp(rel / (1 / S.engineI + 1 / ivw) / dt * 0.5, -cap, cap) }
     this.clutchSlip = cap > 0 ? Math.abs(rel) * RPM : 0; this.clutchTorque = tc
     this.we = Math.max(0, this.we + (te - tc) * dt / S.engineI)
-    const drive = tc * k * 0.5 * 0.93
+    const drive = tc * k * 0.5 * 0.93, dF = drive * q, dR = drive * (1 - q)
     // --- tyres
     let Ff = 0, Fr = 0, Mz = 0, Fy = 0, Mp = 0, Mr = 0
     const steer = C.steer * S.lock, t = S.track / 2, L = S.a + S.b
@@ -91,8 +86,8 @@ export class Car {
       const by = this.y + lf * this.pitch - lr * this.roll, bv = this.vy + lf * this.wp - lr * this.wr
       const comp = h - by, rate = clamp((comp - this.comp[i]) / dt, -3, 3); this.comp[i] = comp
       let N = (front ? S.kf : S.kr) * comp + S.c * (Math.abs(comp) < 0.5 ? (rate * 0.5 - bv * 0.5) : 0)
-      if (comp > 0.19) N += 140000 * (comp - 0.19)
-      N = clamp(N, 0, 16000); this.load[i] = N; Fy += N; Mp += N * lf; Mr -= N * lr
+      if (comp > S.sag + .075) N += 140000 * heavy * (comp - S.sag - .075)
+      N = clamp(N, 0, 16000 * heavy); this.load[i] = N; Fy += N; Mp += N * lf; Mr -= N * lr
       // slope and kerb push
       const e = 0.09, gx = clamp((this.ground.height(px + e, pz) - this.ground.height(px - e, pz)) / (2 * e), -0.7, 0.7), gz = clamp((this.ground.height(px, pz + e) - this.ground.height(px, pz - e)) / (2 * e), -0.7, 0.7)
       const gf = gx * s - gz * c, gr = gx * c + gz * s
@@ -104,33 +99,33 @@ export class Car {
       const wvf = vf - this.wy * lr, wvr = vr + this.wy * lf
       const vl = wvf * ca + wvr * sa, vs = -wvf * sa + wvr * ca
       // brushes: spring at standstill, slip curve when rolling
-      const sx = this.w[i] * S.R - vl, sy = -vs, roll = Math.max(Math.abs(vl), Math.abs(this.w[i] * S.R)), mu = this.ground.grip(px, pz)
-      const kX = 200000, kY = 105000, lx = 0.25, ly = 0.42
+      const sx = this.w[i] * S.R - vl, sy = -vs, roll = Math.max(Math.abs(vl), Math.abs(this.w[i] * S.R)), mu = this.ground.grip(px, pz) * S.grip
+      const kX = 200000 * heavy, kY = 105000 * heavy, kS = 2600 * heavy, lx = 0.25, ly = 0.42
       this.dx[i] += (sx - roll / lx * this.dx[i]) * dt; this.dy[i] += (sy - roll / ly * this.dy[i]) * dt
       const low = 1 / (1 + roll * 0.6)
-      let fx = kX * this.dx[i] + 2600 * low * sx, fy = kY * this.dy[i] + 2600 * low * sy
-      const m = Math.hypot(fx, fy), lim = mu * N * (1.04 - N * 0.000012)
+      let fx = kX * this.dx[i] + kS * low * sx, fy = kY * this.dy[i] + kS * low * sy
+      const m = Math.hypot(fx, fy), lim = mu * N * (1.04 - N * 0.000012 / heavy)
       this.slip[i] = m > lim ? Math.min(1, (m / (lim + 1) - 1) * 0.6 + Math.hypot(sx, sy) * 0.12) : 0
       if (m > lim) { const q = lim / m; fx *= q; fy *= q; const lm = Math.hypot(kX * this.dx[i], kY * this.dy[i]); if (lm > lim) { this.dx[i] *= lim / lm; this.dy[i] *= lim / lm } }
       // wheel spin and brakes
-      let tb = C.brake * (front ? 1750 : 640) + (front ? 0 : C.handbrake * 1050) + N * 0.012 * S.R
+      let tb = C.brake * (front ? S.brakeF : S.brakeR) + (front ? 0 : C.handbrake * S.hand) + N * 0.012 * S.R
       const lock = roll > 3 && Math.abs(vl) > 3 && Math.abs(this.w[i] * S.R) < Math.abs(vl) * 0.8
-      if (C.brake > 0.1 && lock) { this.absT = 0.12; tb = tb * 0.12 }
-      const free = this.w[i] + ((front ? drive : 0) - fx * S.R) * dt / S.wheelI, db = tb * dt / S.wheelI
+      if (S.abs && C.brake > 0.1 && lock) { this.absT = 0.12; tb = tb * 0.12 }
+      const free = this.w[i] + ((front ? dF : dR) - fx * S.R) * dt / S.wheelI, db = tb * dt / S.wheelI
       this.w[i] = Math.abs(free) <= db ? 0 : free - Math.sign(free) * db
       const bf = fx * ca - fy * sa, br = fx * sa + fy * ca
       Ff += bf; Fr += br; Mz += -bf * lr + br * lf
     }
     this.absT -= dt; this.abs = this.absT > 0
     // --- body
-    const v = Math.hypot(vf, vr); Ff -= 0.42 * v * vf; Fr -= 0.9 * v * vr
+    const v = Math.hypot(vf, vr); Ff -= S.drag * v * vf; Fr -= 0.9 * v * vr
     const af = Ff / S.mass, ar = Fr / S.mass
     this.accF += (af - this.accF) * dt * 12; this.accR += (ar - this.accR) * dt * 12
     this.vx += (af * s + ar * c) * dt; this.vz += (-af * c + ar * s) * dt
     this.wy += Mz / S.izz * dt; this.yaw += this.wy * dt
     this.x += this.vx * dt; this.z += this.vz * dt
     this.vy += (Fy / S.mass - G) * dt; this.y += this.vy * dt
-    this.wp += (Mp + Ff * S.cg) / S.ipitch * dt; this.wr += (Mr - Fr * S.cg * 0.8 + (this.comp[0] - this.comp[1]) * 9000 * t) / S.iroll * dt
+    this.wp += (Mp + Ff * S.cg) / S.ipitch * dt; this.wr += (Mr - Fr * S.cg * 0.8 + (this.comp[0] - this.comp[1]) * S.arb * t) / S.iroll * dt
     this.wp *= 1 - 0.6 * dt; this.wr *= 1 - 0.6 * dt
     this.pitch += this.wp * dt; this.roll += this.wr * dt
   }

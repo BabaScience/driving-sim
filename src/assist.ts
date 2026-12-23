@@ -22,7 +22,7 @@ export class Assist {
       if (!c.engineOn || parked && C.throttle < .05) to = v < .5 ? 0 : g
       else if (this.back) to = v < .6 || g === -1 ? -1 : g
       else if (g < 1) to = C.throttle > .05 && (g === 0 || v < .6) ? 1 : g
-      else if (this.wait < 0) { const up = 2100 + C.throttle * 1800; if (g < 5 && at(g) > up) to = g + 1; else if (g > 1 && at(g) < 1150 + C.throttle * 500 && at(g - 1) < 4200) to = v < 2.6 ? 1 : g - 1 }
+      else if (this.wait < 0) { const up = 2100 + C.throttle * 1800; if (g < SPEC.top && at(g) > up) to = g + 1; else if (g > 1 && at(g) < 1150 + C.throttle * 500 && at(g - 1) < 4200) to = v < 2.6 ? 1 : g - 1 }
       if (to !== g) this.want = to
     }
     if (this.want !== null) {

@@ -22,7 +22,7 @@ const KERB = 0.12, RES = 4
 export const YARD = { x: 1500, z: 0 }
 export const TARGETS: Record<string, Target> = {
   bay: { name: 'bay', x: YARD.x - 8.75, z: -25, yaw: 0, len: 5, w: 2.5 },
-  parallel: { name: 'parallel', x: YARD.x - 14, z: 26.9, yaw: Math.PI / 2, len: 6.2, w: 2.2 },
+  parallel: { name: 'parallel', x: YARD.x - 14.5, z: 26.9, yaw: Math.PI / 2, len: 7.2, w: 2.2 },
 }
 /** Yard ramp: 12% up, flat top, then down */
 function rampHeight(lx: number, lz: number) { if (Math.abs(lx - 40) > 4) return 0; const d = 24 - lz; if (d < 0) return 0; if (d < 22) return d * 0.12; if (d < 30) return 2.64; if (d < 52) return 2.64 - (d - 30) * 0.12; return 0 }
@@ -231,7 +231,7 @@ const far = new THREE.PlaneGeometry(6000, 6000, 100, 100).rotateX(-Math.PI / 2);
           if (u < .08) { for (let k = 0; k < 4; k++) this.bikes.push({ x: x + s * (k * 1.05 - 1.6) - d[1] * side * .1, z: z - c * (k * 1.05 - 1.6) + d[0] * side * .1, yaw: yaw + Math.PI / 2 * side + (r() - .5) * .25 }); list.push({ x, z, yaw, kind: 'compact', c: -1 }); continue }
           list.push({ x, z, yaw, kind: this.anyCar(r()), c: r() * PAINTS.length | 0 }) } acc -= L } } }
     const Y = YARD.x; for (const i of [-3, -2, 0, 2, 3, 4]) list.push({ x: Y - 8.75 + (i === 0 ? 1 : i) * 2.5, z: -25.2, yaw: i % 2 ? Math.PI : 0, kind: i % 2 ? 'hatch' : 'milano', c: (i + 5) % PAINTS.length })
-    list.push({ x: Y - 14 - 5.8, z: 26.9, yaw: Math.PI / 2, kind: 'hatch', c: 11 }, { x: Y - 14 + 5.8, z: 26.9, yaw: Math.PI / 2, kind: 'milano', c: 1 })
+    list.push({ x: Y - 14 - 6.9, z: 26.9, yaw: Math.PI / 2, kind: 'hatch', c: 11 }, { x: Y - 14 + 5.8, z: 26.9, yaw: Math.PI / 2, kind: 'milano', c: 1 })
     for (const [x, z, yaw, l] of this.places.bays) if (l > 4.2 && r() < .62 && !this.isBuilding(x, z) && !list.some(q => Math.hypot(q.x - x, q.z - z) < 2.1)) list.push({ x, z, yaw: yaw + (r() < .5 ? Math.PI : 0), kind: this.anyCar(r() * .9), c: r() * PAINTS.length | 0 })
     const cars = list.filter(q => q.c >= 0), free = (l: { x: number; z: number; yaw: number }[], n: number, w: number) => l.filter(q => !this.inLane(q.x, q.z, q.yaw, n, w)); this.bins = free(this.bins, 1.75, 1.1); this.bikes = free(this.bikes, 1.7, .6); this.parkedCars = cars; this.place(cars)
   }

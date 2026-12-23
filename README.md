@@ -18,7 +18,7 @@ Manual driving practice in the browser, on real streets around Via Rivisondoli, 
 - **Tests:** `npm test` (car physics, routes, licence rules). `tests/drive.js` is a robot driver for whole lessons: load it in the page in dev mode, then `await drive({ wall: 15000 })`; options `level`, `exam`, `ignore`, `nobelt`, `nosignal`, `slow`
 
 ## Code
-`src/physics.ts` car · `cabin.ts` interior and controls · `world.ts` streets, signs, parked cars · `buildings.ts` houses · `scenery.ts` street details, ground and grass · `post.ts` camera finish (contact shadows, glow) · `phone.ts` navigator · `cars.ts` other cars · `carmodel.ts` shape helpers and paint colours · `traffic.ts` drivers · `people.ts` pedestrians (where they walk) · `crowd.ts` how they are drawn · `police.ts` + `law.ts` offences, points, fines · `route.ts` + `instructor.ts` + `voice.ts` lessons · `music.ts` radio and songs · `input.ts` controller
+`src/garage.ts` the six cars you can drive (engine, gears, weight, sound, interior) · `physics.ts` how a car moves · `cabin.ts` interiors and controls · `world.ts` streets, signs, parked cars · `buildings.ts` houses · `scenery.ts` street details, ground and grass · `post.ts` camera finish (contact shadows, glow) · `phone.ts` navigator · `cars.ts` other cars · `carmodel.ts` shape helpers and paint colours · `traffic.ts` drivers · `people.ts` pedestrians (where they walk) · `crowd.ts` how they are drawn · `police.ts` + `law.ts` offences, points, fines · `route.ts` + `instructor.ts` + `voice.ts` lessons · `music.ts` radio and songs · `input.ts` controller
 
 ## Data
 - Streets, buildings, shops, bus stops: © OpenStreetMap contributors, ODbL. Rebuild with `node tools/build-map.mjs` and `node tools/build-places.mjs`
@@ -35,4 +35,4 @@ Manual driving practice in the browser, on real streets around Via Rivisondoli, 
 - Heights are estimates: shadow lengths calibrated on the 25 buildings whose floors the map knows; houses without a clean shadow take their neighbours' height
 - Other cars: no driver is visible behind the dark glass, there is no delivery van, and all cars of one model share one number plate
 - Building fronts, traffic-light timing and the exact place of some signs are invented where the map has no data
-- The car you drive is still modelled on the Fiat Panda. Fiat and other names belong to their makers: rename it before selling this
+- One of the six cars, "Panda 1.2", is modelled on the Fiat Panda and carries its name; the other five are brand-free. Rename it before selling this
