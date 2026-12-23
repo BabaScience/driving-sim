@@ -1,0 +1,9 @@
+The car models in this folder come from two works on Sketchfab, both under
+Creative Commons Attribution 4.0 International (https://creativecommons.org/licenses/by/4.0/):
+
+"Generic passenger car pack" by Comrade1280 (compact, hatch, wagon, sedan, minivan, suv, offroad)
+"Milano '95 - Low poly model" by Daniel Zhabotinsky (milano)
+
+Changes made: some cars resized, parts removed, badges removed, paint made recolourable,
+textures combined and reduced, simpler versions added for distance, Italian number plates drawn on.
+This file must stay with the game, and the authors must stay named in the game.

@@ -1,0 +1,4 @@
+// Looks at the street from outside the car: await look(x, y, z, tx, ty, tz)
+window.look = async (x, y, z, X, Y, Z) => { const v = document.querySelector('#menu'); sim.dbg.at = [x, y, z]; sim.dbg.to = [X, Y, Z]; sim.world.lodT = 0; const L = sim.world.lod.bind(sim.world); sim.world.lod(9, x, z); await new Promise(r => setTimeout(r, 400)); return v?.hidden }
+// Average frame cost over a second, wherever the car is
+window.cost = async () => { let n = 0, t = performance.now(); sim.renderer.info.autoReset = false; sim.renderer.info.reset(); await new Promise(r => { const f = () => { n++; performance.now() - t > 1500 ? r() : requestAnimationFrame(f) }; requestAnimationFrame(f) }); const i = sim.renderer.info.render, o = { fps: Math.round(n / (performance.now() - t) * 1000), calls: Math.round(i.calls / n), mtris: +(i.triangles / n / 1e6).toFixed(2), kids: sim.world.group.children.length }; sim.renderer.info.autoReset = true; return o }

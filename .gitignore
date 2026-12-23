@@ -1,0 +1,8 @@
+node_modules
+dist
+.env*
+.vercel
+pad.log
+.DS_Store
+# raw downloads: map with contact details and mapper names, aerial photos, original models. The scripts in tools/ rebuild them
+data

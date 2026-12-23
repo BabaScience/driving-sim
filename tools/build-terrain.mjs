@@ -1,0 +1,15 @@
+// Real ground heights: decodes open elevation tiles (terrarium PNG), smooths out rooftops and noise, writes a small grid in metres.
+import fs from 'node:fs'; import zlib from 'node:zlib'
+const LAT0 = 41.92285, LON0 = 12.5733, kx = 111320 * Math.cos(LAT0 * Math.PI / 180), ky = 110574, Z = 14, TX = 8763, TY = 6085
+function png(f) { const b = fs.readFileSync(f); let p = 8, W, H, idat = []; while (p < b.length) { const n = b.readUInt32BE(p), t = b.toString('latin1', p + 4, p + 8), d = b.subarray(p + 8, p + 8 + n); if (t === 'IHDR') { W = d.readUInt32BE(0); H = d.readUInt32BE(4) } if (t === 'IDAT') idat.push(d); p += n + 12 }
+  const r = zlib.inflateSync(Buffer.concat(idat)), o = new Uint8Array(W * H * 3), S = W * 3; for (let y = 0; y < H; y++) { const f = r[y * (S + 1)]; for (let x = 0; x < S; x++) { const a = x >= 3 ? o[y * S + x - 3] : 0, u = y ? o[(y - 1) * S + x] : 0, c = x >= 3 && y ? o[(y - 1) * S + x - 3] : 0, q = a + u - c, pa = Math.abs(q - a), pb = Math.abs(q - u), pc = Math.abs(q - c); o[y * S + x] = r[y * (S + 1) + 1 + x] + [0, a, u, a + u >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? u : c][f] } } return { W, H, o } }
+const T = [6085, 6086, 6087].map(y => [8763, 8764].map(x => png(new URL(`../data/dem/14_${x}_${y}.png`, import.meta.url))))
+const at = (i, j) => { i = Math.max(0, Math.min(511, i)); j = Math.max(0, Math.min(767, j)); const t = T[j >> 8][i >> 8], k = ((j & 255) * 256 + (i & 255)) * 3; return t.o[k] * 256 + t.o[k + 1] + t.o[k + 2] / 256 - 32768 }
+const n = 2 ** Z, px = (x, z) => { const lon = LON0 + x / kx, lat = LAT0 - z / ky; return [((lon + 180) / 360 * n - TX) * 256, ((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n - TY) * 256] }
+const STEP = 20, HALF = 960, N = HALF * 2 / STEP + 1, SIG = 34, g = []
+for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = -HALF + i * STEP, z = -HALF + j * STEP; let s = 0, w = 0; for (let a = -96; a <= 96; a += 8) for (let b = -96; b <= 96; b += 8) { const [u, v] = px(x + a, z + b), k = Math.exp(-(a * a + b * b) / (2 * SIG * SIG)); s += at(Math.round(u), Math.round(v)) * k; w += k } g.push(s / w) }
+const base = g[(N >> 1) * N + (N >> 1)], out = g.map(v => +(v - base).toFixed(2)); let steep = 0; for (let j = 1; j < N; j++) for (let i = 1; i < N; i++) steep = Math.max(steep, Math.abs(out[j * N + i] - out[j * N + i - 1]) / STEP, Math.abs(out[j * N + i] - out[(j - 1) * N + i]) / STEP)
+fs.writeFileSync(new URL('../public/terrain.json', import.meta.url), JSON.stringify({ step: STEP, half: HALF, n: N, base: +base.toFixed(1), h: out }))
+console.log('sea level at origin', base.toFixed(1), 'range', Math.min(...out), Math.max(...out), 'steepest', (steep * 100).toFixed(1) + '%')
+const m = JSON.parse(fs.readFileSync(new URL('../public/map.json', import.meta.url))), H = (x, z) => out[Math.round((z + HALF) / STEP) * N + Math.round((x + HALF) / STEP)]
+console.log('Via Rivisondoli', m.roads.filter(r => r.name === 'Via Rivisondoli').flatMap(r => r.pts.map(p => Math.abs(p[0]) < 940 ? H(...p) : 0)).join(' '))

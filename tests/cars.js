@@ -1,0 +1,10 @@
+// Looks at a parked car of one model: await carView('hatch', angle, distance, eye height, which one)
+window.carView = async (kind, a = .7, d = 4.6, h = 1.5, i = 0) => { const l = sim.world.parkedCars.filter(p => p.kind === kind && p.x < 1000), p = l[i % l.length], s = Math.sin(p.yaw), k = Math.cos(p.yaw), f = Math.cos(a) * d, r = Math.sin(a) * d, y = sim.world.height(p.x, p.z); await look(p.x + s * f + k * r, y + h, p.z - k * f + s * r, p.x, y + .7, p.z) }
+// Puts all eight models side by side in front of the car, driven by the traffic code: await carRow(from, howMany, yaw offset, { brake, blink, steer }, eye distance)
+window.carRow = async (from = 0, n = 4, turn = 0, o = {}, d = 7, h = 1.7) => {
+  const { traffic: T, car, world: w } = sim, kinds = Object.keys(w.shapes).slice(from, from + n), s = Math.sin(car.yaw), k = Math.cos(car.yaw), at = (f, r) => [car.x + s * f + k * r, car.z - k * f + s * r], real = T.__proto__.update, paints = [0xf0f0ee, 0x8c1519, 0x9a9ea2, 0x1c3a66, 0x5b5f63, 0x4e7ea3, 0x141517, 0x3c5a50]
+  T.update(0, car, w.dyn); while (T.cars.length < n) T.count = n, T.update(0, car, w.dyn); T.update = () => {}
+  for (const x of Object.keys(w.shapes)) for (const l of T.im[x]) for (const p of ['body', 'lens', 'glass']) l[p].count = 0
+  kinds.forEach((x, i) => { const [cx, cz] = at(11, (i - (n - 1) / 2) * 3.1), L = T.im[x][o.far ? 1 : 0], M = w.stand(cx, cz, car.yaw + turn); for (const p of ['body', 'lens', 'glass']) { L[p].setMatrixAt(0, M); L[p].count = 1; L[p].visible = true; L[p].instanceMatrix.needsUpdate = true } L.body.setColorAt(0, new sim.scene.fog.color.constructor(paints[from + i])); L.body.instanceColor.needsUpdate = true; const a = L.body.geometry.attributes.aMove, b = L.lens.geometry.attributes.aOn; a.setXY(0, o.roll || .3, o.steer || 0); b.setXYZW(0, .3 + w.night * 5, (o.brake ? 9 : .1) + w.night * 2, o.blink < 0 ? 9 : 0, o.blink > 0 ? 9 : 0); a.needsUpdate = b.needsUpdate = true })
+  const [ex, ez] = at(11 - d, 0), [tx, tz] = at(11, 0), y = w.height(tx, tz); await look(ex, y + h, ez, tx, y + .7, tz); return kinds.join()
+}

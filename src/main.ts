@@ -1,0 +1,206 @@
+import * as THREE from 'three'
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+import { People } from './people.ts'
+import { World, YARD } from './world.ts'
+import { Post } from './post.ts'
+import { Phone } from './phone.ts'
+import { Car } from './physics.ts'
+import { Cabin, EYE, type Hit } from './cabin.ts'
+import { Input, SETUP } from './input.ts'
+import { Assist, SelfCancel, LEVELS, type Level } from './assist.ts'
+import { Tour } from './tutorial.ts'
+import { Guide, BUTTONS, NAMES } from './guide.ts'
+import { Sound } from './audio.ts'
+import { Traffic } from './traffic.ts'
+import { Music } from './music.ts'
+import { Voice } from './voice.ts'
+import { Licence, LAW, type LawId, type Offence } from './law.ts'
+import { Police } from './police.ts'
+import { Instructor, type Report } from './instructor.ts'
+import { Coach, LESSONS, type Lesson } from './coach.ts'
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
+const saved = (() => { try { return JSON.parse(localStorage.getItem('panda') || '{}') } catch { return {} } })()
+const opt: { level: Level; guide: boolean; glance: boolean; learned: Partial<Record<Level, boolean>>; sens: number; look: number; invert: boolean; night: number; rain: number; traffic: number; seat: number; fov: number; vol: number; feet: boolean; talk: boolean; shake: number; home?: { x: number; z: number; yaw: number } } = { level: 'easy', guide: true, glance: true, learned: {}, sens: 1, look: 1, invert: false, night: 0, rain: 0, traffic: 12, seat: 0, fov: 66, vol: .7, feet: true, talk: true, shake: 1, ...saved }
+const save = () => { try { localStorage.setItem('panda', JSON.stringify(opt)) } catch { /* private window */ } }
+
+const renderer = new THREE.WebGLRenderer({ canvas: $<HTMLCanvasElement>('c'), antialias: true, powerPreference: 'high-performance' })
+renderer.toneMapping = THREE.AgXToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(opt.fov, 1, .03, 2500)
+const sun = new THREE.DirectionalLight(0xffffff, 3); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 260 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .035; scene.add(sun, sun.target)
+const skies: Record<string, THREE.DataTexture> = {}, sunDir = new THREE.Vector3(.4, .74, .55).normalize()
+/** Real photographed skies. The sun lamp is pointed at the brightest spot in the picture. */
+async function loadSkies() { const l = new HDRLoader(); await Promise.all(['sky', 'overcast'].map(async n => { const t = await l.loadAsync(`./tex/${n}.hdr`); t.mapping = THREE.EquirectangularReflectionMapping; skies[n] = t })); const { data, width: W, height: H } = skies.sky.image as { data: Uint16Array; width: number; height: number }; let b = -1, at = 0; for (let i = 0; i < W * H * 4; i += 4) { const v = THREE.DataUtils.fromHalfFloat(data[i]) + THREE.DataUtils.fromHalfFloat(data[i + 1]); if (v > b) { b = v; at = i / 4 } } const u = (at % W + .5) / W, v = 1 - (Math.floor(at / W) + .5) / H, up = skies.sky.flipY ? v : v, th = (u - .5) * Math.PI * 2, el = (up - .5) * Math.PI; const want = Math.atan2(.62, -.55); sunDir.set(Math.cos(el) * Math.cos(want), Math.abs(Math.sin(el)), Math.cos(el) * Math.sin(want)); skyTurn = want - th }
+let skyTurn = 0
+const pm = new THREE.PMREMGenerator(renderer)
+
+const music = new Music(), voice = new Voice(), licence = new Licence(); let police: Police, teacher: Instructor
+const world = new World(), sound = new Sound(), input = new Input(opt)
+const car = new Car({ height: world.height, grip: world.grip }, world.contacts)
+let noteT = 0; const say = (t: string, bad = false) => { const n = $('note'); n.textContent = t; n.className = 'on' + (bad ? ' bad' : ''); noteT = 3 + t.length * .045; sound.play(bad ? 'bad' : 'good') }
+voice.onBlocked = b => { $('mute').hidden = !b }; voice.onSay = t => { if (tour.active) return; const n = $('sub'); n.textContent = t; n.className = 'on'; subT = 2 + t.length * .07 }; let subT = 0
+const cabin = new Cabin(car, { sound: (n, v) => sound.play(n, v), message: t => say(t, true), media: d => { d ? music.skip(d) : music.swap() }, grind: () => { sound.play('grind'); input.rumble(.8, .3, 220); coach.stats.grinds++; coach.stats.faults++; teacher?.active && teacher.small('Marce grattate'); say('Frizione! Premila a fondo prima di muovere la leva.', true) } })
+const coach = new Coach(car, cabin, world, (t, bad) => { say(t, bad); if (!teacher?.active && lesson !== 'pad') voice.say(aloud(t), 2) }, () => !!input.pad, () => opt.level); const assist = new Assist(car, g => cabin.shiftTo(g)), cancel = new SelfCancel(), guide = new Guide($('pad')), tour = new Tour(car, cabin, input, assist), bigPad = new Guide($('tourPad')); coach.reversing = () => opt.level === 'easy' ? assist.back : car.gear < 0
+function offence(id: LawId | 'pavement') {
+  coach.stats.faults++; if (id === 'pavement') { say('Sei sul marciapiede.', true); teacher.offence(id); return }
+  const o: Offence = licence.book(id, police.t, police.street); say(`${o.name}. ${o.pts ? `−${o.pts} ${o.pts === 1 ? 'punto' : 'punti'}` : 'Nessun punto perso'}${o.eur ? `, multa da ${o.eur} €` : ''} (${o.art})`, true); teacher.offence(id)
+}
+const rig = new THREE.Group(); rig.rotation.order = 'YXZ'; rig.add(cabin.group); scene.add(rig)
+const beams = [-.55, .55].map(x => { const l = new THREE.SpotLight(0xfff0d6, 0, 90, .62, .75, 1.7); l.position.set(x, .72, -1.75); l.target.position.set(x * 1.6, -.4, -16); rig.add(l, l.target); return l })
+const tails = new THREE.SpotLight(0xff2010, 0, 9, 1.1, .8, 1.6); tails.position.set(0, .8, 1.98); tails.target.position.set(0, -.3, 6); rig.add(tails, tails.target)
+const dashGlow = new THREE.PointLight(0xffd2a0, 0, 1.1, 1.5); dashGlow.position.set(-.36, 1.02, -.18); rig.add(dashGlow)
+let traffic: Traffic, people: People, paused = true, ready = false, lesson: Lesson = 'street'
+
+function atmosphere() {
+  const n = !!opt.night, r = !!opt.rain, flat = new THREE.Color(n ? 0x0a0f1a : 0x9aa4ab), t = skies[r ? 'overcast' : 'sky']; scene.background = n ? flat : t || flat; scene.backgroundIntensity = r ? .8 : 1.05; scene.fog = new THREE.Fog(n ? 0x0a0f1a : r ? 0x9ea6ab : 0xb9c6d2, r ? 30 : 140, r ? 460 : 1500)
+  if (n || !t) { const es = new THREE.Scene(); es.background = flat; es.add(new THREE.Mesh(new THREE.SphereGeometry(50, 16, 8, 0, 7, 0, 1.4), new THREE.MeshBasicMaterial({ color: n ? 0x1a2234 : 0xd5dbdf, side: THREE.BackSide })), new THREE.Mesh(new THREE.CircleGeometry(200, 24).rotateX(-Math.PI / 2).translate(0, -4, 0), new THREE.MeshBasicMaterial({ color: 0x11100e }))); scene.environment = pm.fromScene(es, 0, .1, 600).texture } else scene.environment = pm.fromEquirectangular(t).texture
+  scene.backgroundRotation.set(0, -skyTurn, 0); scene.environmentRotation.set(0, -skyTurn, 0); scene.environmentIntensity = n ? 2.4 : r ? 1 : .72; sun.color.set(n ? 0x9db4e0 : r ? 0xdfe6ea : 0xfff1dc); sun.intensity = n ? .3 : r ? .5 : 6.6; renderer.toneMappingExposure = n ? 1.15 : r ? 1.1 : 1.12; world.setNight(opt.night); world.setWet(opt.rain); if (traffic) traffic.count = opt.traffic
+}
+// falling rain around the car
+const rain = (() => { const n = 5000, p = new Float32Array(n * 6), g = new THREE.BufferGeometry(); for (let i = 0; i < n; i++) { const x = (Math.random() - .5) * 44, y = Math.random() * 14, z = (Math.random() - .5) * 44; p.set([x, y, z, x + .02, y + .42, z], i * 6) } g.setAttribute('position', new THREE.BufferAttribute(p, 3)); const m = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xcfd8de, transparent: true, opacity: .32 })); m.frustumCulled = false; m.visible = false; scene.add(m); return m })()
+
+// ---- looking around and pressing things
+const look = { yaw: 0, pitch: 0, sx: 0, sy: 0, help: 0, glance: 0, side: 0 }, ray = new THREE.Raycaster(), mouse = { x: 0, y: 0, in: false }; ray.far = 2.4
+let hot: Hit | null = null, held: Hit | null = null, dragLook = false; const glow = new Map<THREE.Material, THREE.Color>()
+const pickables = cabin.hits.flatMap(h => h.meshes)
+function pick() { ray.setFromCamera(new THREE.Vector2(mouse.x / innerWidth * 2 - 1, 1 - mouse.y / innerHeight * 2), cam); const l = ray.intersectObjects(pickables, false); let q: Hit | null = null; for (const h of l) if (h.object.visible) { q = h.object.userData.hit; break } return q }
+function setHot(h: Hit | null) { if (h !== hot) { for (const [m, c] of glow) (m as THREE.MeshStandardMaterial).emissive.copy(c); glow.clear(); for (const o of hot?.meshes || []) if (o.userData.base) { o.material = o.userData.base; o.userData.base = null } hot = h; for (const o of h?.meshes || []) { const m = o.material as THREE.MeshStandardMaterial; if (!m.isMeshStandardMaterial) continue; o.userData.base = m; const c = m.clone(); c.emissive.set(0x3d7fd6); c.emissiveIntensity = .55; o.material = c } } const t = $('tip'); t.hidden = !hot; if (hot) { t.textContent = hot.label(); t.style.left = Math.min(mouse.x + 18, innerWidth - t.offsetWidth - 8) + 'px'; t.style.top = Math.min(mouse.y + 20, innerHeight - 40) + 'px' } $('c').style.cursor = held?.drag || dragLook ? 'grabbing' : hot ? 'pointer' : 'grab' }
+const cv = $('c')
+cv.addEventListener('pointerdown', e => { if (paused) return; sound.begin(); mouse.x = e.clientX; mouse.y = e.clientY; cv.setPointerCapture(e.pointerId); held = pick(); if (held) held.down?.(); else dragLook = true })
+cv.addEventListener('pointermove', e => { const dx = e.clientX - mouse.x, dy = e.clientY - mouse.y; mouse.x = e.clientX; mouse.y = e.clientY; mouse.in = true; if (held) held.drag?.(dx, dy); else if (dragLook) { look.yaw = THREE.MathUtils.clamp(look.yaw + dx * .0045, -2.7, 2.7); look.pitch = THREE.MathUtils.clamp(look.pitch + dy * .004, -1.1, .8) } })
+const release = () => { held?.up?.(); held = null; dragLook = false }; cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', release); cv.addEventListener('pointerleave', () => { mouse.in = false })
+cv.addEventListener('wheel', e => { e.preventDefault(); if (!paused) hot?.wheel?.(Math.sign(e.deltaY)) }, { passive: false }); cv.addEventListener('dblclick', () => { if (!hot) look.yaw = look.pitch = 0 }); cv.addEventListener('contextmenu', e => e.preventDefault())
+
+const order = [-1, 0, 1, 2, 3, 4, 5]
+/** Gears asked by button: in Medium the car presses the clutch first, in Easy it chooses by itself. */
+const gear = (g: number) => { if (opt.level === 'real') cabin.shiftTo(g); else if (opt.level === 'medium') { if (g === -1 && car.speed > 1) return say('Fermati prima di mettere la retromarcia.', true); assist.ask(g) } }, cur = () => opt.level === 'medium' ? assist.next : car.gear
+const signal = (d: -1 | 1) => { const s = cabin.sw, on = s.signal !== d; cabin.signal(on ? d : 0); if (on && opt.glance && opt.level !== 'real') { look.side = d; look.glance = 1.3 } }
+input.onGear = g => { if (!paused) gear(g) }
+input.onAction = a => { if (!paused) tour.act(a); if (a === 'menu') { if (ready) paused ? started && resume() : pause(); return } if (paused) return; const s = cabin.sw
+  if (a === 'handbrake') cabin.toggleHandbrake(); if (a === 'belt') cabin.toggleBelt(); if (a === 'gearUp') gear(order[Math.min(6, order.indexOf(cur()) + 1)]); if (a === 'gearDown') gear(Math.abs(car.speed) < .5 && cur() > 1 ? 1 : order[Math.max(0, order.indexOf(cur()) - 1)]); if (a === 'neutral') gear(0); if (a === 'hazard') { s.hazard = !s.hazard; sound.play('click') } if (a === 'guide') { opt.guide = !opt.guide; save(); $<HTMLInputElement>('oGuide').checked = opt.guide } if (a === 'radio') { s.radio = !s.radio; sound.play('click'); if (s.radio && !s.key) say('La radio suona quando la chiave è girata.') } if (a === 'station') { s.radio = true; music.skip(1) } if (a === 'flip' && opt.level === 'easy') { if (Math.abs(car.speed) > .6) say('Prima fermati, poi cambia direzione.', true); else { assist.back = !assist.back; say(assist.back ? 'Retromarcia. Guarda dietro.' : 'Avanti.') } }; if (a === 'left') signal(-1); if (a === 'right') signal(1); if (a === 'lights') cabin.nextLights(); if (a === 'wipers') { s.wipers = (s.wipers + 1) % 4 as 0; sound.play('click') } if (a === 'recentre') look.yaw = look.pitch = 0 }
+
+// ---- menu
+let started = false
+function pause(talk = false) { paused = true; if (!talk) voice.hold(true); release(); setHot(null); $('menu').hidden = false; $('resume').hidden = !started; table() }
+function resume() { sound.begin(); voice.hold(false); paused = false; $('menu').hidden = true; $('report').hidden = true; (document.activeElement as HTMLElement)?.blur() }
+let prompted = '', runs = 0, idle = 0, cardReady = false
+/** Puts the car where this lesson starts. */
+function spot(l: Lesson) {
+  if (['street', 'free', 'session', 'exam'].includes(l)) { const h = opt.home || world.start; car.place(h.x, h.z, h.yaw) } else if (l === 'pad') car.place(YARD.x - 50, -4, Math.PI / 2); else if (l === 'hill') car.place(YARD.x + 40, 33, 0); else if (l === 'bay') car.place(YARD.x - 32, -14, Math.PI / 2); else car.place(YARD.x - 27, 24.5, Math.PI / 2)
+}
+function begin(l: Lesson) {
+  lesson = l; started = true; tour.end(); assist.reset(); look.glance = look.help = 0; teacher.level = opt.level; voice.reset(); teacher.end(); cabin.keyUp(); cabin.keyHeld = 0; startHeld = ''; const s = cabin.sw; Object.assign(s, { belt: false, key: 0, signal: 0, hazard: false, wipers: 0, lights: 0, high: false }); cabin.hbOn = true; Object.assign(car, { engineOn: false, we: 0, gear: 0, stalled: false }); Object.assign(car.c, { throttle: 0, brake: 0, clutch: 0, steer: 0, handbrake: 1 }); look.yaw = look.pitch = 0
+  spot(l)
+  for (const [k, m] of Object.entries(world.markers)) m.visible = k === l; streetName = ''; licence.reset(); cabin.wasParked = true; police.reset(); police.on = car.x < 1000; police.update(0); coach.begin(l); spoken = ''; idle = 0; const run = ++runs; coach.onEnd = r => { voice.reset(); voice.say(r.say, 2); setTimeout(() => { if (run === runs) card(r.title, r.sum, r.bad.map(t => ({ t, bad: false })), r.good, '', r.next) }, 1600) }; coach.restart = () => { const h = cabin.hbOn; spot(l); cabin.hbOn = h; assist.reset(); cabin.shiftTo(0); say('Riproviamo da capo.') }; if (l === 'free') voice.say('Guida libera. Vai dove vuoi. Quando vuoi finire, apri il menu.', 2); honkT = -99; resume(); if (l === 'session' || l === 'exam') teacher.begin(l === 'exam'); if (l === 'pad') tour.begin(opt.level)
+}
+/** With a controller, the other lessons open once its tour is done (or skipped) for this level. */
+let gateKey = ''
+function gate() {
+  const pad = !!input.raw0, open = !pad || !!opt.learned[opt.level], key = [ready, pad, open, opt.level].join(); if (key === gateKey) return; gateKey = key
+  document.querySelectorAll<HTMLButtonElement>('#lessons button').forEach(b => { b.disabled = !ready || (b.dataset.lesson === 'pad' ? !pad : !open); b.classList.toggle('main', b.dataset.lesson === (pad && !open ? 'pad' : 'session')) })
+  $('gate').hidden = !ready || pad && open; $('gateT').textContent = pad ? `Completa “Impara il controller” al livello ${LEVELS[opt.level].name} per aprire le altre lezioni.` : 'Collega un controller e premi un pulsante per aprire “Impara il controller”.'; $('gateSkip').hidden = !pad
+}
+$('gateSkip').onclick = () => { opt.learned = { ...opt.learned, [opt.level]: true }; save(); gate() }
+tour.onStep = s => voice.say(`${s.t}. ${s.how}`, 2)
+tour.onDone = l => { opt.learned = { ...opt.learned, [l]: true }; save(); gate(); voice.say('Ottimo lavoro. Conosci tutti i pulsanti. Ora scegli una lezione.', 2); say('Tutorial completato. Le lezioni sono aperte.'); setTimeout(() => { if (lesson === 'pad' && !tour.active) pause(true) }, 2600) }
+addEventListener('keydown', e => { if (e.code === 'Enter' && !paused && tour.active) tour.skip() })
+function table() { gate(); $('keys').innerHTML = '<tr><th>Controller</th><th>Che cosa fa</th></tr>' + Object.entries(NAMES).map(([k, n]) => `<tr><td>${n}</td><td>${BUTTONS[opt.level][k]}</td></tr>`).join('') + '<tr><th>Tastiera</th><th>Che cosa fa</th></tr>' + [['W, S, A, D', 'Gas, freno, sterzo'], ['Q, E', 'Freccia sinistra, destra'], ...(opt.level === 'easy' ? [['X', 'Avanti, retromarcia']] : [['da 1 a 5, N, R', 'Marce']]), ...(opt.level === 'real' ? [['Maiusc', 'Frizione']] : []), ['Spazio', 'Freno a mano'], ['I', 'Motore (tieni premuto), clacson'], ['B, L, V, J', 'Cintura, luci, tergicristalli, quattro frecce'], ['G', 'Mostra o nascondi il disegno'], ['Esc', 'Menu']].map(r => `<tr>${r.map(x => `<td>${x}</td>`).join('')}</tr>`).join('')
+  document.querySelectorAll<HTMLElement>('#levels button').forEach(e => e.setAttribute('aria-pressed', String(e.dataset.level === opt.level))); $('lvTip').textContent = opt.level === 'easy' ? '' : opt.level === 'medium' ? 'Tieni premuto B o X per il folle. Da fermo, X va direttamente in prima.' : 'Tieni premuto il grilletto sinistro (frizione), poi tocca B o X. Tieni premuto B o X per il folle. Da fermo, X va direttamente in prima. Premi insieme le due levette per le quattro frecce.' }
+for (const [k, v] of Object.entries(LESSONS)) { const b = document.createElement('button'); b.disabled = true; b.dataset.lesson = k; b.innerHTML = `<b>${v.name}</b><span>${v.about}</span>`; b.onclick = () => begin(k as Lesson); $('lessons').append(b) }
+$('resume').onclick = resume; $('repClose').onclick = () => { $('report').hidden = true; voice.reset(); pause() }; $('repAgain').onclick = () => { $('report').hidden = true; begin(lesson) }; $('padSet').onclick = () => { input.setup = { step: 0, map: {}, base: null, wait: false } }; $('padSkip').onclick = () => input.next(); $('padReset').onclick = () => { if (input.raw0) { delete input.maps[input.raw0.id]; localStorage.setItem('padmaps', JSON.stringify(input.maps)) } }; for (const [k, v] of Object.entries(LEVELS)) { const b = document.createElement('button'); b.innerHTML = `<b>${v.name}</b><span>${v.about}</span>`; b.dataset.level = k; b.onclick = () => { const was = opt.level; opt.level = k as Level; teacher && (teacher.level = opt.level); assist.reset(); if (started && was !== opt.level && coach.i < coach.steps.length) $('lvNote').textContent = 'Ricomincia la lezione per avere i passi di questo livello.'; else $('lvNote').textContent = ''; save(); table() }; $('levels').append(b) }
+/** The text as it should be read out: no symbols, no second name for a button. */
+const aloud = (t: string) => t.replace(/ \/ [△○□✕]/g, '').replace('View / Share', 'View').replace(/(\d) cm\b/g, '$1 centimetri')
+/** The result of a lesson, on top of the stopped picture. The voice goes on talking. */
+function card(title: string, sum: string, bad: { t: string; bad: boolean }[], good: string[], stop: string, next: string) {
+  pause(true); $('menu').hidden = true; $('report').hidden = false; const li = (t: string) => { const e = document.createElement('li'); e.textContent = t; return e }
+  $('repT').textContent = title; $('repS').textContent = sum; $('repBad').replaceChildren(...(bad.length ? bad.map(l => { const e = li(l.t); if (l.bad) e.className = 'bad'; return e }) : [li('Nessun errore.')])); $('repGood').replaceChildren(...good.map(li)); $('repStop').textContent = stop; $('repNext').textContent = next; $('repAgain').focus()
+}
+function showReport(r: Report) {
+  const run = runs; setTimeout(() => { if (run === runs) card(r.exam ? r.pass ? 'Esame superato' : 'Esame non superato' : 'Rapporto della lezione', `${r.km.toFixed(1).replace('.', ',')} km in ${Math.max(1, Math.round(r.min))} min. Patente: restano ${r.points} punti su 20. Multe: ${r.fines ? `da ${r.fines} €` : r.unknown ? '' : 'nessuna'}${r.unknown ? `${r.fines ? ', più ' : ''}${r.unknown} con importo non confermato` : ''}.`, r.lines.map(l => ({ t: l.n > 1 ? `${l.t}, ${l.n} volte` : l.t, bad: l.bad })), r.good, r.stop ? `Frenata d’emergenza: da ${Math.round(r.stop.v)} km/h a zero in ${Math.round(r.stop.m)} m, reazione ${r.stop.r.toFixed(1).replace('.', ',')} s.` : '', r.next) }, 1600)
+}
+// music files: pick them, or drop them on the page
+function songs() { $('songN').textContent = music.songs.length ? `Brani in auto: ${music.songs.length}` : 'Ancora nessun brano. La radio in diretta funziona comunque.'; $('songClear').hidden = !music.songs.length }
+music.onChange = songs; $<HTMLInputElement>('songs').onchange = e => { const t = e.target as HTMLInputElement, n = music.add(t.files || []); t.value = ''; if (n) cabin.sw.radio = true }; $('songClear').onclick = () => music.clear()
+addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); const n = music.add(e.dataTransfer?.files || []); if (n) { cabin.sw.radio = true; say(`Brani aggiunti: ${n}.`) } })
+const bind = (id: string, k: 'shake' | 'night' | 'rain' | 'traffic' | 'seat' | 'fov' | 'sens' | 'vol', env = false) => { const e = $<HTMLInputElement>(id); e.value = String(opt[k]); e.oninput = () => { opt[k] = +e.value; save(); apply(env) } }
+const apply = (env: boolean) => { sound.volume = opt.vol; cabin.seat = opt.seat; if (traffic) traffic.count = opt.traffic; $('feet').hidden = !opt.feet; size(); if (env) atmosphere() }
+bind('oTime', 'night', true); bind('oRain', 'rain', true); bind('oTraffic', 'traffic'); bind('oSeat', 'seat'); bind('oFov', 'fov'); bind('oSens', 'sens'); bind('oVol', 'vol'); bind('oShake', 'shake'); { const f = $<HTMLInputElement>('oTalk'); f.checked = voice.on = opt.talk; f.onchange = () => { voice.on = opt.talk = f.checked; if (!f.checked) voice.stop(); save() } } for (const [id, k] of [['oGuide', 'guide'], ['oGlance', 'glance']] as const) { const f = $<HTMLInputElement>(id); f.checked = opt[k]; f.onchange = () => { opt[k] = f.checked; save() } } { const f = $<HTMLInputElement>('oFeet'); f.checked = opt.feet; f.onchange = () => { opt.feet = f.checked; save(); apply(false) } }
+$('setHome').onclick = () => { if (car.x > 1000) return say('Prima guida su strada, poi salva il posto.', true); opt.home = { x: car.x, z: car.z, yaw: car.yaw }; save(); say('Salvato. Le guide ora partono da qui.') }; $('clearHome').onclick = () => { delete opt.home; save(); say('Punto di partenza ripristinato.') }
+function size() { renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * scaleQ); renderer.setSize(innerWidth, innerHeight, false); cam.fov = opt.fov; cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix() }
+let scaleQ = 1, trial = 0, tuned = false; addEventListener('resize', size)
+
+// ---- frame
+let plateT = 0, licV = '', licT = 0, honkT = -99, spoken = '', headY = 0, headV = 0, lastVy = 0; let last = 0, streetName = '', nameT = 0, frame = 0, slow = 0, wasStall = false, kerbT = 0, bite = 0; const eye = new THREE.Vector3(), perf = { fps: 60, calls: 0, tris: 0 }
+const bar = (id: string, v: number) => { $(id).style.transform = `scaleX(${Math.max(0, Math.min(1, v))})` }
+/** Says each new instruction once, and again when the driver has been waiting for a while. */
+function prompt(dt: number) { const st = coach.now; if (st) { idle = voice.talking ? 0 : idle + dt; const fresh = st.id !== spoken; if (fresh || idle > (Math.abs(car.kmh) < 1 ? 11 : 22)) { spoken = st.id; idle = 0; if (st.now || voice.heard.at(-1) === prompted) voice.reset(); voice.say(prompted = aloud(st.now ? `${st.t}.` : `${st.t}. ${st.how}`), st.now ? 3 : 2, 16000) } } }
+function hud(dt: number) {
+  if (noteT > 0 && (noteT -= dt) <= 0) $('note').className = ''
+  if (subT > 0 && (subT -= dt) <= 0) $('sub').className = ''
+  { const n = teacher.phase !== 'prep' ? teacher.turn() : null, show = !paused && teacher.active && teacher.phase !== 'prep'; $('nav').hidden = !show; if (show) { const far = !n || n.d > 160, k = teacher.phase === 'pull' || teacher.phase === 'final' ? 'park' : teacher.phase === 'parked' ? 'go' : far ? 'straight' : n.t.kind; $('navA').style.transform = `rotate(${({ left: -90, right: 90, slightleft: -40, slightright: 40, park: 45 } as Record<string, number>)[k] || 0}deg)`; $('navT').textContent = k === 'park' ? 'Parcheggia a destra' : k === 'go' ? 'Parti quando vuoi' : far ? 'Segui la strada' : ({ left: 'Gira a sinistra', right: 'Gira a destra', slightleft: 'Tieni la sinistra', slightright: 'Tieni la destra', straight: 'Vai dritto' })[n.t.kind]; const m = k === 'park' && teacher.spot ? Math.max(0, teacher.spot.s - teacher.s) : !far && k !== 'go' ? n!.d : -1; $('navD').textContent = m < 0 ? '' : `${Math.round(m / 5) * 5} m` } }
+  if (!paused) { const n = teacher.active && teacher.phase !== 'prep' ? teacher.turn() : null, on = !$('nav').hidden, rt = teacher.active && teacher.phase !== 'prep' ? teacher.route : null; phone.update(dt, { x: car.x, z: car.z, yaw: car.yaw, kmh: car.kmh, limit: world.limitAt(world.nearest(car.x, car.z).road), street: car.x > 1000 ? 'Piazzale' : streetName, text: on ? $('navT').textContent! : '', metres: on && $('navD').textContent ? parseInt($('navD').textContent!) : -1, turn: ({ left: -Math.PI / 2, right: Math.PI / 2, slightleft: -.7, slightright: .7 } as Record<string, number>)[on && n && n.d <= 160 ? n.t.kind : ''] || 0, route: rt ? Array.from({ length: 34 }, (_, i) => rt.pointAt(Math.min(rt.length, teacher.s + i * 8)).p) : null, clock: new Date().toTimeString().slice(0, 5) }) }
+  $('lic').hidden = paused || !police.on; $('licP').textContent = String(licence.points); $('licF').textContent = licence.fines ? `${licence.fines} €` : '0 €'
+  const st = coach.now; $('step').hidden = paused || !st; if (st) { $('stepN').textContent = `Passo ${coach.i + 1} di ${coach.steps.length}`; $('stepT').textContent = st.t; $('stepH').textContent = st.how }
+  { const g = !paused && opt.guide && !!input.pad && !tour.active; $('pad').hidden = !g; if (g) guide.update(opt.level, input.pad!); $('gearN').hidden = paused; if (!paused) $('gearN').textContent = opt.level === 'easy' ? !car.engineOn ? 'Motore spento' : cabin.hbOn ? 'Freno a mano' : assist.back ? 'Retromarcia' : 'Avanti' : car.gear < 0 ? 'R' : car.gear ? String(car.gear) : 'N'; $('fC').parentElement!.hidden = opt.level !== 'real' } $('feet').hidden = paused || !opt.feet; for (const [i, v] of [['fC', car.c.clutch], ['fB', car.c.brake], ['fG', car.c.throttle]] as const) $(i).style.transform = `scaleY(${v})`
+  if ((nameT -= dt) < 0) { nameT = .5; const n = car.x > 1000 ? 'Piazzale' : world.nearest(car.x, car.z).road?.name || ''; if (n && n !== streetName) { streetName = n; $('street').textContent = n.toUpperCase(); plateT = 6 } $('street').hidden = paused || !streetName }
+  plateT -= dt; $('street').classList.toggle('gone', plateT < 0); { const v = `${licence.points} ${licence.fines}`; if (v !== licV) { licV = v; licT = 8 } licT -= dt; $('lic').classList.toggle('gone', licT < 0) } document.body.classList.toggle('bare', opt.level === 'real')
+  { const s = tour.step, on = !paused && !!s; $('tour').hidden = !on; if (s && on) { const ok = tour.praise > 0; $('tour').className = (s.drive ? 'small' : '') + (ok ? ' ok' : ''); $('tourN').textContent = `${LEVELS[tour.level].name}: ${tour.i + 1} di ${tour.steps.length}`; $('tourT').textContent = ok ? 'Bene' : s.t; const h = tour.hint || s.how; if ($('tourH').textContent !== h) $('tourH').textContent = h; $('tourH').className = tour.hint ? 'warn' : ''; $('tourB').style.transform = `scaleX(${(tour.i + (ok ? 1 : 0)) / tour.steps.length})`; if (input.pad) bigPad.update(tour.level, input.pad); bigPad.mark(s.keys, ok) } }
+  if (paused && !$('report').hidden) { const p = input.raw0, a = !!p?.buttons[0]?.pressed, b = !!p?.buttons[1]?.pressed; document.querySelectorAll<HTMLElement>('.padkey').forEach(e => { e.hidden = !p }); if (!a && !b) cardReady = true; else if (cardReady) { cardReady = false; $(a ? 'repAgain' : 'repClose').click() } } else cardReady = false
+  if (paused) { gate(); const p = input.raw0, q = input.setup; const msg = !p ? 'Nessun controller rilevato. Clicca una volta su questa pagina, poi premi A sul controller.' : q ? `${q.step + 1} di ${SETUP.length}: ${q.wait && q.base ? 'lascia…' : SETUP[q.step][1]}` : `Collegato: ${p.id.replace(/\(.*/, '')}. ${p.mapping === 'standard' || input.maps[p.id] ? 'Muovi le levette e i grilletti: le barre devono seguirti.' : 'I suoi pulsanti hanno numeri insoliti. Clicca “Configura il controller”.'}`; if ($('padName').textContent !== msg) $('padName').textContent = msg; $('padSkip').hidden = !q; $<HTMLButtonElement>('padSet').disabled = !p || !!q; $('padReset').hidden = !p || !!q || !input.maps[p.id]; bar('bC', input.raw.clutch); bar('bB', input.raw.brake); bar('bG', input.raw.throttle); const s = input.raw.steer, u = $('bS').style; u.transform = `translateX(${s > 0 ? 50 : 50 + s * 50}%) scaleX(${Math.abs(s) / 2})` }
+}
+function step(dt: number) {
+  music.update(dt, cabin.sw.radio && !!cabin.sw.key, cabin.sw.volume, paused, opt.vol); input.read(dt, car, cabin.pedalMouse, cabin.sw.city, paused); if (paused) return
+  // one button for the engine: hold to start; horn while driving; hold when stopped to switch off
+  if (input.start) { if (!startHeld) { startHeld = !car.engineOn ? 'crank' : Math.abs(car.speed) > .5 ? 'horn' : 'stop'; holdT = 0; if (startHeld === 'crank') { cabin.keyDown(); if (cabin.keyHeld) cabin.keyHeld = .5 } } if (startHeld === 'horn') input.horn = true; if (startHeld === 'stop' && (holdT += dt) > .6) { cabin.keyDown(); startHeld = 'done' } } else if (startHeld) { if (startHeld === 'crank') cabin.keyUp(); startHeld = '' }
+  if (cabin.lever.drag && opt.level !== 'real') car.c.clutch = 1; else assist.update(dt, opt.level, cabin.hbOn, input.raw.brake, input.raw.throttle ** 1.35)
+  if (cancel.update(cabin.sw.signal, car.c.steer)) cabin.signal(0)
+  car.c.handbrake = cabin.hbOn ? 1 : 0; world.update(dt); world.lod(dt, dbg.at?.[0] ?? car.x, dbg.at?.[2] ?? car.z); traffic.update(dt, car, world.dyn); people.update(dt, car, traffic.cars); car.update(dt); cabin.update(dt, car.c.steer * cabin.steerLimit(), opt.rain); coach.update(dt); prompt(dt); tour.update(dt); police.update(dt); teacher.gaze.yaw = look.yaw + look.sx + look.help; teacher.gaze.pitch = look.pitch + look.sy; teacher.update(dt, coach.i >= coach.steps.length)
+  { const q = people.touch(car); if (q.d < .06 && q.who && q.who.hit <= 0 && car.kmh > 2) { q.who.hit = 4; say('Hai investito un pedone.', true); sound.play('crash', 1); coach.stats.hits++; teacher.hurt() } }
+  music.duck += ((voice.talking ? .3 : 1) - music.duck) * Math.min(1, dt * 6); cabin.media = [music.line1.slice(0, 22), music.line2]
+  if (car.stalled && !wasStall) { sound.play('stall'); input.rumble(.3, 1, 260); coach.stalled(); teacher.stalled() } wasStall = car.stalled
+  if (car.impact > .35) { sound.play('crash', car.impact); input.rumble(1, 1, 200 + car.impact * 40); if (coach.hit(car.impact)) teacher.touched(car.impact) }
+  if ((kerbT -= dt) < 0 && car.kerb > .12) { kerbT = .16; sound.play('kerb', car.kerb); input.rumble(.2, car.kerb, 90) }
+  if ((bite -= dt) < 0 && car.engineOn && car.gear && car.clutchSlip > 60 && Math.abs(car.clutchTorque) > 10) { bite = .1; input.rumble(.12, .1 + Math.min(.35, Math.abs(car.clutchTorque) / 200), 110) }
+  sound.update(dt, car, { horn: cabin.sw.horn || input.horn, fan: cabin.sw.fan, rain: opt.rain, belt: cabin.sw.belt, key: cabin.sw.key === 1, open: (cabin.sw.winL + cabin.sw.winR) / 2, radio: 0, paused })
+}
+let startHeld: '' | 'crank' | 'horn' | 'stop' | 'done' = '', holdT = 0
+let gazeP = 0, gazeR = 0, rock = 0, rockV = 0, clunkT = 0, wasOn = false
+function view(dt: number) {
+  // the engine rocks the body on its mounts when it starts, stops or stalls
+  if (car.engineOn !== wasOn) { rockV += car.engineOn ? .16 : -.2; wasOn = car.engineOn } if (car.cranking && !car.engineOn) rockV += Math.sin(performance.now() * .055) * dt * 3; for (let i = 0; i < 4; i++) { const h = dt / 4; rockV += (-rock * 900 - rockV * 9) * h; rock += rockV * h }
+  rig.position.set(car.x, car.y + .115, car.z); rig.rotation.set(car.pitch, -car.yaw, -car.roll + rock * opt.shake); rig.updateMatrixWorld(true)
+  const k = 1 - Math.exp(-dt * 11), sgn = (v: number) => Math.sign(v) * Math.abs(v) ** 1.4; look.sx += (-sgn(input.lookX) * 2.5 - look.sx) * k; look.sy += (-sgn(input.lookY) * .8 - look.sy) * k
+  // the head helps: a glance to the side you signal, a lean into slow turns. Your own stick always wins.
+  { look.glance = Math.max(0, look.glance - dt); const own = Math.abs(input.lookX) > .15 || opt.level === 'real', to = input.behind ? -2.75 : own || !opt.glance ? 0 : look.glance ? look.side < 0 ? .62 : -.78 : -car.c.steer * .38 * Math.min(1, Math.abs(car.speed) / 1.5) * (car.gear < 0 ? 0 : 1); look.help += (to - look.help) * (1 - Math.exp(-dt * (input.behind ? 12 : 6))) }
+  const yaw = THREE.MathUtils.clamp(look.yaw + look.sx + look.help, -2.8, 2.8), pitch = THREE.MathUtils.clamp(look.pitch + look.sy - .10, -1.25, .9), t = Math.abs(yaw), over = Math.max(0, t - .9)
+  // the head turns on the neck and leans, and your body sways with the car
+  const vy = car.vy, jolt = dt > 0 ? Math.max(-14, Math.min(14, (vy - lastVy) / dt)) : 0; lastVy = vy; clunkT -= dt; if (!paused && Math.abs(jolt) > 2.2 && clunkT < 0 && Math.abs(car.speed) > 1) { clunkT = .14; sound.play('bump', Math.min(1, Math.abs(jolt) / 9)) } for (let i = 0; i < 4; i++) { const h = dt / 4; headV += (-headY * 260 - headV * 17 - jolt * .8) * h; headY += headV * h } headY = THREE.MathUtils.clamp(headY, -.03, .03)
+  const T = performance.now() / 1000, idle = car.rpm > 60 ? .00035 * Math.min(1.6, 900 / Math.max(500, car.rpm)) * (car.rpm < 760 ? 3 : 1) : 0, roadV = Math.min(1, Math.abs(car.speed) / 14) * .0006, buzz = (Math.sin(T * 71) * idle + (Math.sin(T * 37.3) + Math.sin(T * 23.1 + 1)) * roadV * .5) * opt.shake
+  eye.set(EYE.x - Math.sin(yaw) * .09 - Math.sign(yaw) * over * .05 - THREE.MathUtils.clamp(car.accR * .004, -.03, .03), EYE.y + opt.seat + headY * opt.shake + buzz, EYE.z - (Math.cos(yaw) - 1) * -.07 + THREE.MathUtils.clamp(car.accF * .006, -.05, .03) - Math.max(0, -pitch - .3) * .05)
+  // eyes stay on the horizon while the car dives, leans and shakes around them
+  if (Math.abs(car.pitch - gazeP) > .3) { gazeP = car.pitch; gazeR = car.roll } gazeP += (car.pitch - gazeP) * (1 - Math.exp(-dt * 3.2)); gazeR += (car.roll * .75 - gazeR) * (1 - Math.exp(-dt * 3.2))
+  cam.quaternion.setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ')).premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(gazeP, -car.yaw, -gazeR, rig.rotation.order))); cam.position.copy(rig.localToWorld(eye.clone())); cam.updateMatrixWorld()
+  if (dbg.at) { cam.position.set(dbg.at[0], world.height(dbg.at[0], dbg.at[2]) + dbg.at[1], dbg.at[2]); cam.lookAt(dbg.to![0], world.height(dbg.to![0], dbg.to![2]) + dbg.to![1], dbg.to![2]); cam.updateMatrixWorld() } rig.visible = !dbg.at
+  const S = cabin.sw, lit = S.key ? S.lights : S.lights ? 1 : 0, hi = S.high && S.lights === 2 || input.flash; for (const b of beams) { b.intensity = hi ? 900 : lit === 2 ? 420 : 0; b.target.position.y = hi ? .6 : -.5; b.target.updateMatrixWorld() } tails.intensity = (car.c.brake > .05 ? 14 : 0) + (lit ? 3 : 0); dashGlow.intensity = opt.night && S.key ? .05 : 0
+  sun.target.position.set(car.x, car.y, car.z).addScaledVector(new THREE.Vector3(Math.sin(car.yaw), 0, -Math.cos(car.yaw)), 28); const q = 110 / 4096 * 8; sun.target.position.x = Math.round(sun.target.position.x / q) * q; sun.target.position.z = Math.round(sun.target.position.z / q) * q; sun.position.copy(sun.target.position).addScaledVector(opt.night ? new THREE.Vector3(.3, .9, .3).normalize() : sunDir, 130); sun.target.updateMatrixWorld()
+  rain.visible = !!opt.rain; if (rain.visible) { rain.position.set(car.x, car.y - performance.now() * .008 % 6, car.z) }
+}
+const post = new Post(), phone = new Phone(world); phone.group.scale.setScalar(1.18); phone.group.position.set(-.068, 1.06, -.43); phone.group.rotation.set(-.12, -.32, 0, 'YXZ'); cabin.group.add(phone.group)
+const dbg: { at?: number[]; to?: number[] } = {}
+const sideMirror = [1, 2]
+function draw() {
+  renderer.shadowMap.needsUpdate = true; cabin.aimMirrors(eye); const list = [cabin.mirrors[frame & 1 ? 0 : sideMirror[frame >> 1 & 1]]]
+  const wasRain = cabin.rainMesh.visible; cabin.rainMesh.visible = false; for (const m of cabin.mirrors) m.holder.visible = false
+  for (const m of list) { if (m !== cabin.mirrors[0]) cabin.mirrors[0].holder.visible = false; renderer.setRenderTarget(m.rt); renderer.clear(); renderer.render(scene, m.cam) } renderer.setRenderTarget(null); for (const m of cabin.mirrors) m.holder.visible = true; cabin.rainMesh.visible = wasRain; if (post.on) post.render(renderer, scene, cam); else renderer.render(scene, cam); perf.calls = renderer.info.render.calls; perf.tris = renderer.info.render.triangles
+}
+function loop(now: number) {
+  requestAnimationFrame(loop); const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; frame++; step(dt); view(dt); if (!paused && (mouse.in || held)) setHot(held || (dragLook ? null : pick())); hud(dt); draw()
+  // drop resolution only if it really helps: some windows cap the frame rate for other reasons
+  if (!document.hidden && !paused && scaleQ > 0) { perf.fps += (1 / dt - perf.fps) * .03; slow += dt; if (!tuned && slow > 4) { if (trial) { if (perf.fps < trial * 1.12) { scaleQ = Math.min(1, scaleQ + .2); tuned = true; size() } trial = 0 } if (!tuned && perf.fps < 45) { if (scaleQ > .65) { trial = perf.fps; scaleQ -= .2; size() } else tuned = true } slow = 0 } }
+}
+async function boot() {
+  try { await Promise.all([world.load(), loadSkies()]) } catch (e) { $('lead').textContent = 'La mappa non si è caricata. Ricarica la pagina; se non basta, riavvia il simulatore.'; throw e }
+  scene.add(world.group); traffic = new Traffic(world); people = new People(world); await people.load(t => renderer.initTexture(t)); traffic.people = people; scene.add(traffic.group, people.group); police = new Police(car, cabin, world, traffic, people, offence); teacher = new Instructor(car, cabin, world, police, people, voice, licence); teacher.onDone = showReport; teacher.showSpot = p => { const m = world.markers.spot; m.visible = !!p; if (p) m.position.set(p[0], world.height(...p), p[1]) }; traffic.onHorn = d => { sound.play('beep', Math.max(.15, 1 - d / 40)); if (teacher.active && !teacher.exam && police.t - honkT > 25) honkT = police.t, voice.say('Ci stanno aspettando. Con calma, ma muoviamoci.', 1) }; songs(); apply(true); const h = opt.home || world.start; car.place(h.x, h.z, h.yaw); for (let i = 0; i < 60; i++) car.update(1 / 60); cabin.update(.016, 0, 0); table(); world.update(0); ready = true; $('lead').textContent = 'Un vero quartiere di Roma, un’auto con il cambio manuale e un istruttore accanto a te.'; gate(); size(); requestAnimationFrame(loop)
+}
+if (import.meta.env.DEV) Object.assign(window, { sim: { tour, sound, assist, car, cabin, world, coach, input, look, perf, opt, begin, step, view, draw, cam, scene, post, phone, apply, atmosphere, get traffic() { return traffic }, get people() { return people }, get police() { return police }, get teacher() { return teacher }, music, voice, licence, dbg, get sun() { return sunDir }, renderer, get paused() { return paused } } })
+void boot()

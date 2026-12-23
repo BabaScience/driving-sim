@@ -1,0 +1,35 @@
+# Panda driving simulator
+Manual driving practice in the browser, on real streets around Via Rivisondoli, Rome.
+
+- **Open:** double-click `Start.command`, or run `npm run dev` and go to http://127.0.0.1:5199
+- **Driving lesson:** about 10 minutes with a speaking instructor: directions, pull over, emergency stop, final parking, report
+- **Mock driving test:** directions only; one serious mistake fails it
+- **Music:** turn the key, press the radio, turn the right knob to change station. Add your own songs in the menu; they stay in this browser
+- **Levels:** Easy (car does clutch and gears), Medium (car does the clutch), Real. Button lists live in `src/guide.ts`, the lent foot in `src/assist.ts`
+- **Controller test:** load `tests/pad.js` in the page in dev mode, then `await padTest()`
+- **Controller tutorial:** `src/tutorial.ts`, one step per button and level; with a controller connected it opens the other lessons. Test: load `tests/tour.js`, then `await tourTest("easy")`
+- **Language:** everything the driver reads or hears is Italian; code and tests stay in English
+- **Right of way:** `src/priority.ts` decides who goes first at every junction (sign, then bigger road, then the right; a left turn waits for oncoming cars). The other drivers, the fines, the instructor and the robot driver all ask it. Side streets that meet a bigger road without a sign on OpenStreetMap get a give-way sign: these are assumed, not checked on site
+- **Parking coach:** `src/parking.ts` gives one instruction at a time from where the car really is, and learns how early to say stop. Test every lesson with a driver that only obeys the coach: load `tests/lessons.js`, then `await lessonTest('bay', 'easy')`; `{react: .9}` makes the driver slow, `{wobble: 1}` clumsy
+- **Sound:** `src/enginevoice.ts` computes engine, starter, gear whine and horn; no recordings. `tests/sound.test.ts` measures it
+- **Tests:** `npm test` (car physics, routes, licence rules). `tests/drive.js` is a robot driver for whole lessons: load it in the page in dev mode, then `await drive({ wall: 15000 })`; options `level`, `exam`, `ignore`, `nobelt`, `nosignal`, `slow`
+
+## Code
+`src/physics.ts` car · `cabin.ts` interior and controls · `world.ts` streets, signs, parked cars · `buildings.ts` houses · `scenery.ts` street details, ground and grass · `post.ts` camera finish (contact shadows, glow) · `phone.ts` navigator · `cars.ts` other cars · `carmodel.ts` shape helpers and paint colours · `traffic.ts` drivers · `people.ts` pedestrians (where they walk) · `crowd.ts` how they are drawn · `police.ts` + `law.ts` offences, points, fines · `route.ts` + `instructor.ts` + `voice.ts` lessons · `music.ts` radio and songs · `input.ts` controller
+
+## Data
+- Streets, buildings, shops, bus stops: © OpenStreetMap contributors, ODbL. Rebuild with `node tools/build-map.mjs` and `node tools/build-places.mjs`
+- Ground height: public elevation tiles in `data/dem`. Rebuild with `node tools/build-terrain.mjs`
+- Area: 1.76 km square. Raw map tiles come from the OpenStreetMap API (`tools/osm.mjs`)
+- Building heights, tree positions and crown sizes, meadow, earth and paved yards: measured by `tools/build-aerial.mjs` from the 2023 aerial photo served by the Regione Lazio geoportal (`tools/fetch-ortho.mjs`, files in `data/ortho`). The photo itself is not in the game. Its reuse licence is not confirmed: check before selling
+- Photo materials and skies: Poly Haven, CC0
+- People: 12 characters and their walks from Microsoft Rocketbox (https://github.com/microsoft/Microsoft-Rocketbox), MIT licence, may be sold; `public/people/LICENSE.txt` must ship with the game. Originals (761 MB) in `data/rocketbox`, not in git. Rebuild the light versions with `tools/build-people.sh` (needs Blender). To look at them: load `tests/look.js` and `tests/people.js`, start a lesson, then `await lineUp(0, 6)`
+- Other cars: 8 brand-free models, "Generic passenger car pack" by Comrade1280 and "Milano '95 - Low poly model" by Daniel Zhabotinsky (Sketchfab, CC BY 4.0: may be sold, authors must stay named; `public/cars/LICENSE.txt` ships with the game). Originals in `data/cars`, not in git. Rebuild with `blender -b --python tools/build-cars.py`; loaded by `src/cars.ts`. See them side by side with `carRow` in `tests/cars.js`
+- Radio: live public streams of the stations; check each station's terms before selling
+
+## Limits
+- Fines and points in `law.ts` come from public summaries of the Codice della Strada, not the official text. An unconfirmed amount is shown as unconfirmed
+- Heights are estimates: shadow lengths calibrated on the 25 buildings whose floors the map knows; houses without a clean shadow take their neighbours' height
+- Other cars: no driver is visible behind the dark glass, there is no delivery van, and all cars of one model share one number plate
+- Building fronts, traffic-light timing and the exact place of some signs are invented where the map has no data
+- The car you drive is still modelled on the Fiat Panda. Fiat and other names belong to their makers: rename it before selling this
