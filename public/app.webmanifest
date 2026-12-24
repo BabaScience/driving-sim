@@ -1,5 +1,5 @@
 {
-  "id": "./", "name": "Scuola Guida: guida manuale a Roma", "short_name": "Scuola Guida", "lang": "it", "dir": "ltr",
+  "id": "./", "name": "Infolle: guida manuale a Roma", "short_name": "Infolle", "lang": "it", "dir": "ltr",
   "description": "Impara a guidare con il cambio manuale nelle vere strade di Roma.",
   "start_url": "./", "scope": "./", "display": "standalone", "display_override": ["standalone", "fullscreen"], "orientation": "landscape",
   "background_color": "#0b0d0f", "theme_color": "#101214", "categories": ["education", "games", "simulation"],

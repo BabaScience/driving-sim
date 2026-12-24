@@ -1,11 +1,11 @@
-# Panda driving simulator
+# Infolle, a manual driving simulator in Rome
 Manual driving practice in the browser, on the real streets of Rome, everywhere inside the ring road (GRA).
 
 - **Open:** double-click `Start.command`, or run `npm run dev` and go to http://127.0.0.1:5199
 - **Driving lesson:** about 10 minutes with a speaking instructor: directions, pull over, emergency stop, final parking, report
 - **Mock driving test:** directions only; one serious mistake fails it
 - **Drive to a destination:** the first card in the menu, key M or a click on the phone opens a map of Rome. `src/atlas.ts` searches streets, house numbers and places and works out the way, `src/maps.ts` draws the map, `src/review.ts` watches the drive and gives the marks. Data: `public/roma/net.bin` and `places.bin`, rebuilt with `tools/rome/net.mjs` and `tools/rome/places.mjs`. Test in the page: `tests/trip.js`, `trips.js` (robot drives whole trips), `why.js` (explains every fine)
-- **Landing page:** `public/patente/`, plain HTML, not kept offline. Add `?da=name` to a link to count visits by source. `api/join.js` is the launch email list: closed until the database is connected and `CONTACT_NAME` and `CONTACT_EMAIL` are set in Vercel. Read it with `npm run list`, remove a person with `npm run list -- --remove address`
+- **Landing page:** `patente/index.html` with `src/site/` (the 3D gear lever is `leva.ts`), pictures in `public/patente/`, not kept offline. Add `?da=name` to a link to count visits by source. `api/join.js` is the launch email list: closed until the database is connected and `CONTACT_NAME` and `CONTACT_EMAIL` are set in Vercel. Read it with `npm run list`, remove a person with `npm run list -- --remove address`
 - **Music:** turn the key, press the radio, turn the right knob to change station. Add your own songs in the menu; they stay in this browser
 - **Level:** players only get Real (you work the clutch and gears). Easy and Medium still exist in the code for tests. Button lists live in `src/guide.ts`, the lent foot in `src/assist.ts`
 - **Controller test:** load `tests/pad.js` in the page in dev mode, then `await padTest()`
@@ -42,4 +42,4 @@ Manual driving practice in the browser, on the real streets of Rome, everywhere 
 - Heights are estimates: shadow lengths calibrated on the 25 buildings whose floors the map knows; houses without a clean shadow take their neighbours' height
 - Other cars: no driver is visible behind the dark glass, there is no delivery van, and all cars of one model share one number plate
 - Building fronts, traffic-light timing and the exact place of some signs are invented where the map has no data
-- One of the six cars, "Panda 1.2", is modelled on the Fiat Panda and carries its name; the other five are brand-free. Rename it before selling this
+- One of the six cars, "Cubetta 1.2", has the size and cabin layout of a small Italian city car; no car carries a real brand

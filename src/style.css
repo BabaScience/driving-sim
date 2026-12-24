@@ -1,3 +1,4 @@
+@font-face{font-family:Archivo;src:url(/fonts/archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
 :root{--ink:#16181a;--stone:#e9e3d6;--stone2:#cfc6b4;--panel:#15181bf0;--text:#f1eee7;--dim:#b3b0a8;--sign:#0f56a8;--red:#c8202a;--line:#ffffff22}
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#101214;color:var(--text);font:15px/1.45 "Avenir Next",Avenir,"Segoe UI",sans-serif}
 canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}#hud{position:fixed;inset:0;pointer-events:none}[hidden]{display:none!important}
@@ -27,7 +28,7 @@ label.file{display:inline-block;cursor:pointer;border-radius:5px;position:relati
 #menu{position:fixed;inset:0;overflow:auto;display:grid;background:#0b0d0f url(/menu/poster.webp) center/cover}
 .ready #menu{background:none}#menu::before{content:"";position:fixed;inset:0;background:linear-gradient(#0b0d0f9c,#0b0d0f40 40%,#0b0d0fb0);pointer-events:none}
 .hall{position:relative;margin:auto;width:min(1060px,100%);padding:26px 28px 20px}
-.top{text-align:center;margin-bottom:20px}h1.plaque{display:inline-block;font-size:30px;line-height:1.15;margin:0;padding:15px 38px 13px}h1.plaque small{display:block;font-size:14px;letter-spacing:.06em;font-weight:500;margin-top:3px;color:#3f3b33}#repT{display:block;font-size:24px}
+.top{text-align:center;margin-bottom:20px}h1.plaque{line-height:1.15;margin:0;padding:15px 38px 13px}.brand{display:inline-flex;align-items:center;gap:14px;margin:0;font-family:Archivo,"Avenir Next",sans-serif;font-weight:800;font-size:54px;line-height:1;font-stretch:118%;letter-spacing:-.045em;color:#fff}.brand svg{width:62px;background:#ffb3d6;border-radius:15px;padding:7px}.brand path{fill:none;stroke:#1b0e15;stroke-width:4.5;stroke-linecap:round}.brand circle{fill:#ff3d1f}#repT{display:block;font-size:24px}
 .lead{margin:12px auto 0;max-width:60ch;color:#f1eee7;font-size:17px;text-wrap:balance;text-shadow:0 1px 6px #000a}
 #load{display:block;height:5px;width:min(380px,70vw);margin:14px auto 0;background:#ffffff2e;border-radius:3px;overflow:hidden}#load u{display:block;height:100%;background:var(--stone);transform-origin:left;transform:scaleX(0);transition:transform .25s}
 #resume{display:block;margin:0 auto 18px;padding:13px 40px;background:var(--stone);color:var(--ink);font-weight:600;font-size:17px}#resume:hover{background:#fff}
@@ -40,7 +41,7 @@ label.file{display:inline-block;cursor:pointer;border-radius:5px;position:relati
 #fresh{position:fixed;right:18px;top:18px;margin:0;background:#15181bf2;border-radius:8px;padding:10px 12px 10px 16px;box-shadow:0 0 0 1px #ffffff24}#fresh .quiet{margin:0 0 0 8px;background:var(--stone);color:var(--ink)}
 .quiet{background:#262b30;padding:8px 12px;margin:10px 8px 0 0;font-size:14px}.sel{outline:4px solid #7db7ff;outline-offset:3px}
 @media (max-width:980px){#lessons{grid-template-columns:repeat(2,1fr)}}@media (max-width:480px){#lessons{grid-template-columns:1fr}.hall{padding:18px 14px}}
-@media (max-height:760px) and (min-width:981px){.hall{padding-top:16px}.top{margin-bottom:14px}h1.plaque{font-size:24px;padding:10px 30px 9px}.lead{margin-top:8px;font-size:15px}#lessons img{aspect-ratio:2/1}#lessons button{padding-bottom:10px}.bar{margin-top:12px}}
+@media (max-height:760px) and (min-width:981px){.hall{padding-top:16px}.top{margin-bottom:14px}.brand{font-size:42px}.brand svg{width:50px;border-radius:12px}.lead{margin-top:8px;font-size:15px}#lessons img{aspect-ratio:2/1}#lessons button{padding-bottom:10px}.bar{margin-top:12px}}
 @media (prefers-reduced-motion:reduce){#lessons button{transition:none}#lessons button:hover:not(:disabled){transform:none}}
 
 body:has(#menu:not([hidden])) #hud,body:has(#report:not([hidden])) #hud{visibility:hidden}

@@ -52,7 +52,7 @@ export const GARAGE: Record<CarId, Spec> = {
     look: { paint: 0x2b2f36, dash: 0x141416, trim: 0x2a2b2e, cloth: 0x18181a, cloth2: 0x2c2d31, lining: 0x232326, size: [1.12, .95, 1.1], up: -.03, style: 'modern', wheel: 'three', wheelR: .182, vents: 'round', roof: true, lever: 'floor', hood: { len: 1.3, drop: .1, dome: .07, stripe: 0xe8e6df }, face: { bg: '#0b0b0d', ink: '#f2f2ee', needle: '#ffb21e', vmax: 280, vstep: 40, rmax: 8000, rstep: 1000 }, metal: 0xd0d3d6, extra: true } }),
 }
 export const CARDS: Record<CarId, CarCard> = {
-  panda: { name: 'Panda 1.2', about: 'Leggera e facile. Quella giusta per imparare.', hp: 69, drive: 'Anteriore', weight: 940, engine: '4 cilindri a benzina', top: 155, sprint: '0–100 in 17 s', gears: 5 },
+  panda: { name: 'Cubetta 1.2', about: 'Leggera e facile. Quella giusta per imparare.', hp: 69, drive: 'Anteriore', weight: 940, engine: '4 cilindri a benzina', top: 155, sprint: '0–100 in 17 s', gears: 5 },
   cinquino: { name: 'Cinquino 1970', about: 'Due cilindri dietro, quattro marce, nessun aiuto.', hp: 18, drive: 'Posteriore', weight: 515, engine: '2 cilindri ad aria', top: 98, sprint: '0–80 in 30 s', gears: 4 },
   compatta: { name: 'Compatta 1.0 Turbo', about: 'Moderna. Il turbo spinge un attimo dopo.', hp: 98, drive: 'Anteriore', weight: 1165, engine: '3 cilindri turbo', top: 185, sprint: '0–100 in 12,6 s', gears: 5 },
   suv: { name: 'SUV 2.2 Diesel', about: 'Alto e pesante. Tanta forza a pochi giri.', hp: 150, drive: 'Integrale', weight: 1700, engine: '4 cilindri diesel', top: 187, sprint: '0–100 in 11,7 s', gears: 6 },
