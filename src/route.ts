@@ -30,6 +30,8 @@ export class Route {
     while (len < metres && this.steps.length < 900) { const l = this.exits(cur.e.to, cur.e.dir); let ex = l; if (!ex.length) ex = (this.adj.get(cur.e.to) || []).filter(e => e.road.kind !== 'service' && e.dir[0] * cur.e.dir[0] + e.dir[1] * cur.e.dir[1] > -.6); if (!ex.length) break; let pick = ex[0], bs = 1e9; for (const e of ex) { let near = 0, n = e.to, d = e.dir; for (let k = 0; k < 5; k++) { near += (used.get(key(n, 0)) || 0); const f = this.exits(n, d); if (f.length !== 1) break; n = f[0].to; d = f[0].dir } const c = (used.get(key(cur.e.to, e.to)) || 0) * 6 + near * .5 + rnd() * 2.4 + (e.road.name === cur.e.road.name && e.dir[0] * cur.e.dir[0] + e.dir[1] * cur.e.dir[1] > .8 ? .5 : 0); if (c < bs) { bs = c; pick = e } } cur = { at: cur.e.to, e: pick }; used.set(key(cur.at, pick.to), (used.get(key(cur.at, pick.to)) || 0) + 1); this.steps.push(cur); len += pick.len }
     this.index(); return len >= metres * .9
   }
+  /** Follows a way worked out for the whole city (src/atlas.ts); (ox, oz) is where the middle of the loaded area lies */
+  follow(w: { steps: Node[]; pos: Map<number, P2>; adj: Map<number, Leg[]> }, ox: number, oz: number) { for (const [n, p] of w.pos) this.pos.set(n, [p[0] - ox, p[1] - oz]); this.steps = w.steps; const own = this.adj; this.adj = w.adj; this.index(); this.adj = own; return this }
   private index() {
     this.cum = [0]; this.turns = []; for (const s of this.steps) this.cum.push(this.cum[this.cum.length - 1] + s.e.len); this.length = this.cum[this.cum.length - 1]
     for (let i = 1; i < this.steps.length; i++) { const a = this.steps[i - 1].e, b = this.steps[i].e

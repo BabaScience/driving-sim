@@ -1,7 +1,7 @@
 import type { Car, Controls } from './physics.ts'
 import type { Level } from './assist.ts'
 export interface Settings { level: Level; sens: number; look: number; invert: boolean }
-export type Action = 'gearUp' | 'gearDown' | 'handbrake' | 'left' | 'right' | 'menu' | 'recentre' | 'lights' | 'wipers' | 'belt' | 'neutral' | 'hazard' | 'flip' | 'radio' | 'station' | 'guide'
+export type Action = 'gearUp' | 'gearDown' | 'handbrake' | 'left' | 'right' | 'menu' | 'recentre' | 'lights' | 'wipers' | 'belt' | 'neutral' | 'hazard' | 'flip' | 'radio' | 'station' | 'guide' | 'map'
 const cl = (v: number, a = 0, b = 1) => v < a ? a : v > b ? b : v
 const dead = (v: number, d = .09) => Math.abs(v) < d ? 0 : Math.sign(v) * (Math.abs(v) - d) / (1 - d)
 interface Src { t: 'a' | 'b'; i: number; rest: number; dir: number }
@@ -13,7 +13,7 @@ export class Input {
   set: Settings; keys = new Set<string>(); pad: Gamepad | null = null; lookX = 0; lookY = 0; horn = false; start = false; behind = false; flash = false; raw = { steer: 0, throttle: 0, brake: 0, clutch: 0 }
   private prev: boolean[] = []; private heldT: Record<number, number> = {}; private k = { throttle: 0, brake: 0, clutch: 0 }; onAction: (a: Action) => void = () => {}; onGear: (g: number) => void = () => {}
   constructor(set: Settings) { this.set = set
-    addEventListener('keydown', e => { if (e.repeat || e.metaKey || e.ctrlKey || (e.target as HTMLElement).tagName === 'INPUT' && e.code !== 'Escape') return; this.keys.add(e.code); const m: Record<string, Action> = { Space: 'handbrake', KeyQ: 'left', KeyE: 'right', Escape: 'menu', KeyC: 'recentre', KeyL: 'lights', KeyV: 'wipers', KeyB: 'belt', KeyG: 'guide', KeyX: 'flip', KeyJ: 'hazard' }; if (m[e.code]) { this.onAction(m[e.code]); if (e.code === 'Space') e.preventDefault() } const d = /^Digit([0-6])$/.exec(e.code); if (d) this.onGear(+d[1]); if (e.code === 'KeyR') this.onGear(-1); if (e.code === 'KeyN') this.onGear(0) })
+    addEventListener('keydown', e => { if (e.repeat || e.metaKey || e.ctrlKey || (e.target as HTMLElement).tagName === 'INPUT' && e.code !== 'Escape') return; this.keys.add(e.code); const m: Record<string, Action> = { Space: 'handbrake', KeyQ: 'left', KeyE: 'right', Escape: 'menu', KeyC: 'recentre', KeyL: 'lights', KeyV: 'wipers', KeyB: 'belt', KeyG: 'guide', KeyX: 'flip', KeyJ: 'hazard', KeyM: 'map' }; if (m[e.code]) { this.onAction(m[e.code]); if (e.code === 'Space' || e.code === 'KeyM') e.preventDefault() } const d = /^Digit([0-6])$/.exec(e.code); if (d) this.onGear(+d[1]); if (e.code === 'KeyR') this.onGear(-1); if (e.code === 'KeyN') this.onGear(0) })
     addEventListener('keyup', e => this.keys.delete(e.code)); addEventListener('blur', () => this.keys.clear()) }
   /** The same controller can be listed twice (macOS does this). Use the copy that actually moves. */
   private seen = new Map<number, string>(); private active = -1; private sent = ''; private sentAt = 0

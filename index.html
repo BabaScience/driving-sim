@@ -8,7 +8,7 @@
 <div id="hud">
   <section id="step" hidden aria-live="polite"><p id="stepN"></p><h2 id="stepT"></h2><p id="stepH"></p></section>
   <div id="mute" hidden role="status">Clicca un punto qualsiasi della pagina per sentire la voce</div><div id="note" role="status"></div><div id="sub" aria-live="polite"></div>
-  <div id="nav" hidden><svg id="navA" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4 34 20h-9v16H15V20H6z"/></svg><div><b id="navT"></b><span id="navD"></span></div></div>
+  <div id="nav" hidden><svg id="navA" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4 34 20h-9v16H15V20H6z"/></svg><div><b id="navT"></b><span id="navD"></span><small id="navE"></small></div></div>
   <div id="tip" hidden></div>
   <div id="dock"><div id="pad" hidden><div id="padPic"></div><p id="padSay"></p><div class="tools"><button id="padSize"></button><button id="padHide">Nascondi</button></div></div><button id="padShow" hidden>Mostra i comandi</button><div id="lic" hidden><b id="licP">20</b><span>punti patente</span><b id="licF">0 €</b><span>multe</span></div><div id="street" class="plaque" hidden></div></div>
   <section id="tour" hidden aria-live="polite"><i class="prog"><u id="tourB"></u></i><p id="tourN"></p><h2 id="tourT"></h2><p id="tourH"></p><div id="tourPad"></div><p id="tourK">Non funziona? Premi Invio sulla tastiera per saltare un passo.</p></section>
@@ -19,12 +19,23 @@
   <button id="resume" hidden>Torna in auto</button>
   <div id="mine"><button id="myZone" disabled><img id="zonePic" src="./menu/zone-rebibbia.webp" alt="" width="480" height="270"><span class="who"><small>Dove guidi</small><b id="zoneName">Rebibbia</b><span id="zoneAbout"></span></span><span class="swap">Cambia zona</span></button>
   <button id="myCar" disabled><img id="myPic" src="./menu/car-panda.webp" alt="" width="480" height="270"><span class="who"><small>La tua auto</small><b id="myName">Panda 1.2</b><span id="myFig"></span></span><span class="swap">Cambia auto</span></button></div>
+  <button id="quit" class="quiet" hidden>Termina il viaggio e guarda il voto</button>
   <div id="lessons"></div>
   <nav class="bar" aria-label="Opzioni"><p id="padChip" role="status"></p><button id="goPad" class="quiet">Comandi</button><button id="goOpts" class="quiet">Impostazioni</button><button id="goMusic" class="quiet">Musica</button><button id="goFull" class="quiet">Schermo intero</button><button id="goApp" class="quiet">Installa l’app</button><button id="goInfo" class="quiet">Informazioni</button></nav>
   <p id="fresh" hidden>È pronta una versione nuova. <button id="goFresh" class="quiet">Aggiorna adesso</button></p>
 </div></main>
 <section class="panel" id="pZones" hidden role="dialog" aria-modal="true" aria-labelledby="pZonesT"><div class="card wide"><header><h2 id="pZonesT">Da dove vuoi partire?</h2><button class="quiet close" aria-label="Chiudi">Chiudi</button></header>
   <p id="zoneNote"></p><div id="zones"></div></div></section>
+<section class="panel" id="pMaps" hidden role="dialog" aria-modal="true" aria-labelledby="pMapsT"><div class="card"><div class="side"><header><h2 id="pMapsT">Dove vuoi andare?</h2><button class="quiet close" aria-label="Chiudi">Chiudi</button></header>
+  <div class="way"><label><span>Partenza</span><input id="mapFrom" type="text" autocomplete="off" spellcheck="false"></label><label><span>Destinazione</span><input id="mapTo" type="text" autocomplete="off" spellcheck="false" placeholder="Via, numero o luogo" data-first></label><button id="mapSwap" class="quiet" aria-label="Scambia partenza e destinazione">Scambia</button></div>
+  <p id="mapWait" role="status">Carico la mappa di Roma…</p><p id="mapWhy" role="status"></p><div id="mapList"></div>
+  <div id="mapSum" hidden><p><b id="mapTime"></b> <span id="mapFar"></span></p><p id="mapVia"></p><button id="mapGo">Parti</button><p class="fine">Il telefono in auto ti indica la strada. All’arrivo ricevi il voto e vedi sulla mappa ogni errore.</p></div></div>
+  <div class="chart"><canvas id="mapC" aria-label="Mappa di Roma. Tocca un punto per scegliere la destinazione."></canvas><div class="zoom"><button id="mapIn" aria-label="Ingrandisci">+</button><button id="mapOut" aria-label="Riduci">−</button></div></div></div></section>
+<section id="trip" hidden role="dialog" aria-modal="true" aria-labelledby="triT"><div class="card"><div class="side"><h2 id="triT"></h2>
+  <div class="mark"><div id="triO"><b id="triN"></b><small>su 100</small></div><p><strong id="triW"></strong><span id="triR"></span><span id="triE"></span></p></div><p id="triS"></p><div id="triM"></div>
+  <h3>Su cosa lavorare</h3><ol id="triA"></ol><p id="triL" class="fine"></p>
+  <div class="go"><button id="triGo" class="main">Rifai questo viaggio</button><button id="triNew">Nuova destinazione</button></div><div class="go"><button id="triShare">Condividi il voto</button><button id="triMenu">Menu</button></div></div>
+  <div class="chart"><canvas id="triC" aria-label="La strada che hai fatto, con gli errori numerati"></canvas><ul id="triB"></ul></div></div></section>
 <section class="panel" id="pCars" hidden role="dialog" aria-modal="true" aria-labelledby="pCarsT"><div class="card wide"><header><h2 id="pCarsT">Scegli la tua auto</h2><button class="quiet close" aria-label="Chiudi">Chiudi</button></header>
   <p id="carNote">Ogni auto ha il suo motore, le sue marce, il suo peso e il suo suono.</p><div id="cars"></div></div></section>
 <section class="panel" id="pPad" hidden role="dialog" aria-modal="true" aria-labelledby="pPadT"><div class="card"><header><h2 id="pPadT">Comandi</h2><button class="quiet close" aria-label="Chiudi">Chiudi</button></header>
