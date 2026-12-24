@@ -19,3 +19,8 @@ test('launch list: keeps only a real address with consent', () => {
   assert.equal(entry('x'), null); assert.equal(entry('{"email":"a@b.it"}'), null, 'no consent'); assert.equal(entry('{"email":"ab.it","yes":true}'), null); assert.equal(entry('{"email":"<b>@b.it","yes":true}'), null)
   assert.deepEqual(entry(JSON.stringify({ email: ' A@B.it ', yes: true, from: '<x>', stage: 'Ho il foglio rosa', fear: 'boh', extra: 1 })), { email: 'a@b.it', from: '', stage: 'Ho il foglio rosa' })
 })
+test('the navigator never takes a turn that a sign forbids', () => {
+  const N = read('net'), ids: number[] = [], bans = new Set<string>(); let q = 0; for (const d of N.id) ids.push(q += d); for (let i = 0; i < N.ban.length; i += 3) bans.add([0, 1, 2].map(k => ids[N.ban[i + k]]).join('>')); assert.ok(bans.size > 3000)
+  let n = 0, turns = 0; for (const a of PLACES) for (const b of PLACES) { if (a === b) continue; const p = A.route({ x: a.at[0], z: a.at[1] }, [b.at[0], b.at[1]]); if (!p) continue; n++; for (let i = 1; i < p.steps.length; i++) { turns++; assert.ok(!bans.has([p.steps[i - 1].at, p.steps[i].at, p.steps[i].e.to].join('>')), `${a.id} to ${b.id}`) } }
+  assert.ok(n > 120 && turns > 10000, `${n} ${turns}`)
+})

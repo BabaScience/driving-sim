@@ -4,15 +4,18 @@ import type { Priority } from './priority.ts'
 import type { Kind } from './cars.ts'
 import { terrain, noise, O } from './terrain.ts'
 export type P2 = [number, number]
-export interface Road { id: number; name: string; kind: string; one: boolean; lanes: number; w: number; nodes: number[]; pts: P2[]; /** paved with small basalt blocks */ sett: boolean; /** part of a roundabout */ ring: boolean; bridge: boolean; lim: number }
+export interface Road { id: number; name: string; kind: string; one: boolean; lanes: number; w: number; nodes: number[]; pts: P2[]; /** paved with small basalt blocks */ sett: boolean; /** part of a roundabout */ ring: boolean; bridge: boolean; lim: number; /** see WAY */ bits: number; /** height limit in cm, weight limit in 100 kg, 0: none */ maxh: number; maxm: number; /** lane arrows from the map, forwards and backwards */ arrows: [string, string] }
+/** What the map knows about a street, one bit each (tools/rome/signs.mjs) */
+export const WAY = { bus: 1, busBack: 2, bikeR: 4, bikeL: 8, noPass: 16, noTruck: 32, noStop: 64, noPark: 128, paid: 256, bare: 512, deadEnd: 1024, priv: 2048, shutAtStart: 4096 }
+export interface Mark { k: string; p: P2; id?: number }
 export interface Poly { o: P2[]; h: P2[][] }
 export interface Pt { id: number; p: P2; dir: string }
 export interface Building { id: number; pts: P2[]; levels: number; /** 0 flats, 1 old town, 2 shed or shop hall, 3 ruins, 4 church, 5 garage */ c: number; roof?: number[] }
-export interface MapData { half: number; road: Poly[]; land: Poly[]; walk: Poly[]; green: Poly[]; plaza: Poly[]; water: Poly[]; river: Poly[]; woods: Poly[]; roads: Road[]; buildings: Building[]; pitches: { pts: P2[]; k: string }[]; pools: P2[][]; walls: { pts: P2[]; k: string }[]; paths: { pts: P2[]; k: string }[]; signals: Pt[]; stops: Pt[]; yields: Pt[]; crossings: Pt[]; trees: number[][] }
+export interface MapData { half: number; road: Poly[]; land: Poly[]; walk: Poly[]; green: Poly[]; plaza: Poly[]; water: Poly[]; river: Poly[]; woods: Poly[]; roads: Road[]; buildings: Building[]; pitches: { pts: P2[]; k: string }[]; pools: P2[][]; walls: { pts: P2[]; k: string }[]; paths: { pts: P2[]; k: string }[]; signals: Pt[]; stops: Pt[]; yields: Pt[]; crossings: Pt[]; trees: number[][]; marks: Mark[]; tram: [P2, P2][]; /** from street, over point, into street: not allowed */ bans: [number, number, number][] }
 export interface Signal { id: number; p: P2; dir: P2; w: number; group: number; state: 'red' | 'yellow' | 'green' }
 export interface Rule { kind: 'stop' | 'yield' | 'noentry'; p: P2; dir: P2; w: number }
 export interface Target { name: string; x: number; z: number; yaw: number; len: number; w: number }
-export interface Edge { to: number; road: Road; dir: P2; len: number }
+export interface Edge { to: number; road: Road; dir: P2; len: number; /** against the direction the street is drawn in */ back?: boolean; /** streets you may not turn into at the end */ no?: number[] }
 export interface Places { shops: { n: string; k: string; p: P2 }[]; bus: { n: string; p: P2 }[]; bays: [number, number, number, number, number][]; metros: P2[] }
 export const KERB = 0.12, RES = 4, TILE = 440, HALF = 880, TN = TILE * RES
 export const YARD = { x: 6000, z: 0 }
@@ -55,8 +58,9 @@ export class Streets {
   /** Builds the street graph and the quick lookup from the list of roads */
   protected index() {
     for (const r of this.map.roads) { r.nodes.forEach((n, i) => { this.pos.set(n, r.pts[i]) }); for (let i = 1; i < r.pts.length; i++) { const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 12) || 1; let last = 1e9; for (let k = 0; k <= n; k++) { const c = this.cellOf(ax + (bx - ax) * k / n, az + (bz - az) * k / n); if (c === last) continue; last = c; const l = this.cells.get(c); l ? l.push([r, i]) : this.cells.set(c, [[r, i]]) } } }
-    for (const r of this.map.roads) for (let i = 1; i < r.nodes.length; i++) { this.link(r.nodes[i - 1], r.nodes[i], r); if (!r.one) this.link(r.nodes[i], r.nodes[i - 1], r) } }
-  private link(a: number, b: number, road: Road) { const p = this.pos.get(a)!, q = this.pos.get(b)!, len = Math.hypot(q[0] - p[0], q[1] - p[1]); if (len < .05) return; const e = { to: b, road, len, dir: [(q[0] - p[0]) / len, (q[1] - p[1]) / len] as P2 }; const l = this.adj.get(a); l ? l.push(e) : this.adj.set(a, [e]) }
+    for (const r of this.map.roads) for (let i = 1; i < r.nodes.length; i++) { this.link(r.nodes[i - 1], r.nodes[i], r); if (!r.one) this.link(r.nodes[i], r.nodes[i - 1], r, true) }
+    const no = new Map<string, number[]>(); for (const [a, v, b] of this.map.bans) { const k = a + '>' + v, l = no.get(k); l ? l.push(b) : no.set(k, [b]) } if (no.size) for (const l of this.adj.values()) for (const e of l) { const n = no.get(e.road.id + '>' + e.to); if (n) e.no = n } }
+  private link(a: number, b: number, road: Road, back = false) { const p = this.pos.get(a)!, q = this.pos.get(b)!, len = Math.hypot(q[0] - p[0], q[1] - p[1]); if (len < .05) return; const e: Edge = { to: b, road, len, back, dir: [(q[0] - p[0]) / len, (q[1] - p[1]) / len] as P2 }; const l = this.adj.get(a); l ? l.push(e) : this.adj.set(a, [e]) }
   nearest(x: number, z: number) { let best = 1e9, road: Road | null = null, dir: P2 = [0, -1], side = 0; for (let ring = 0; ring < 30 && best > (ring - 1.3) * 40; ring++) for (let u = -ring; u <= ring; u++) for (let v = -ring; v <= ring; v += Math.abs(u) === ring ? 1 : 2 * ring || 1) for (const [r, i] of this.cells.get(this.cellOf(x + u * 40, z + v * 40)) || []) { const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)), ex = x - ax - dx * t, ez = z - az - dz * t, d = Math.hypot(ex, ez); if (d < best) { best = d; road = r; const l = Math.sqrt(L); dir = [dx / l, dz / l]; side = (-ex * dir[1] + ez * dir[0]) } } return { road, dist: best, dir, side } }
   /** Road or pavement within d metres? */
   near(x: number, z: number, d: number) { for (let i = 0; i < 8; i++) if (this.isRoad(x + Math.cos(i * .785) * d, z + Math.sin(i * .785) * d)) return true; return this.isRoad(x, z) }

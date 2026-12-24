@@ -10,7 +10,7 @@ class R { // protobuf reader
   *f() { while (this.p < this.e) { const k = this.v(); yield [Math.floor(k / 8), k & 7] } }
   list(signed) { const q = this.sub(), o = []; while (q.p < q.e) o.push(signed ? q.s() : q.v()); return o }
 }
-export function read(file, [w, s, e, n], keepNode) {
+export function read(file, [w, s, e, n], keepNode, keepRel = null) {
   const fd = fs.openSync(file, 'r'), size = fs.fstatSync(fd).size, nodes = new Map(), tagged = [], ways = new Map(), rels = []; let at = 0, blocks = 0
   const get = (n) => { const b = Buffer.allocUnsafe(n); fs.readSync(fd, b, 0, n, at); at += n; return b }
   while (at < size) {
@@ -21,7 +21,7 @@ export function read(file, [w, s, e, n], keepNode) {
       if (f === 2) { const D = G.sub(); let ids = [], la = [], lo = [], kv = []; for (const [g, u] of D.f()) g === 1 ? ids = D.list(1) : g === 8 ? la = D.list(1) : g === 9 ? lo = D.list(1) : g === 10 ? kv = D.list(0) : D.skip(u)
         let i0 = 0, a = 0, o = 0, k = 0; for (let i = 0; i < ids.length; i++) { i0 += ids[i]; a += la[i]; o += lo[i]; const k0 = k; if (kv.length) { while (kv[k]) k += 2; k++ } const lat = (la0 + gran * a) * 1e-9, lon = (lo0 + gran * o) * 1e-9; if (lat < s || lat > n || lon < w || lon > e) continue; nodes.set(i0, [lon, lat]); if (k - k0 > 1) { const T = {}; for (let j = k0; j < k - 1; j += 2) T[S[kv[j]]] = S[kv[j + 1]]; if (keepNode(T)) tagged.push({ id: i0, lon, lat, t: T }) } } }
       else if (f === 3) { const W = G.sub(); let id = 0, K = [], V = [], N = []; for (const [g, u] of W.f()) g === 1 ? id = W.v() : g === 2 ? K = W.list(0) : g === 3 ? V = W.list(0) : g === 8 ? N = W.list(1) : W.skip(u); let c = 0, any = false; for (let i = 0; i < N.length; i++) { c += N[i]; N[i] = c; if (!any && nodes.has(c)) any = true } if (!any) continue; const T = {}; K.forEach((q, i) => T[S[q]] = S[V[i]]); ways.set(id, { id, n: N, t: T }) }
-      else if (f === 4) { const L = G.sub(); let id = 0, K = [], V = [], ro = [], m = [], ty = []; for (const [g, u] of L.f()) g === 1 ? id = L.v() : g === 2 ? K = L.list(0) : g === 3 ? V = L.list(0) : g === 8 ? ro = L.list(0) : g === 9 ? m = L.list(1) : g === 10 ? ty = L.list(0) : L.skip(u); const T = {}; K.forEach((q, i) => T[S[q]] = S[V[i]]); if (T.type !== 'multipolygon') continue; let c = 0; const M = []; m.forEach((q, i) => { c += q; if (ty[i] === 1) M.push([c, S[ro[i]]]) }); if (M.some(q => ways.has(q[0]))) rels.push({ id, t: T, m: M }) }
+      else if (f === 4) { const L = G.sub(); let id = 0, K = [], V = [], ro = [], m = [], ty = []; for (const [g, u] of L.f()) g === 1 ? id = L.v() : g === 2 ? K = L.list(0) : g === 3 ? V = L.list(0) : g === 8 ? ro = L.list(0) : g === 9 ? m = L.list(1) : g === 10 ? ty = L.list(0) : L.skip(u); const T = {}; K.forEach((q, i) => T[S[q]] = S[V[i]]); if (keepRel ? !keepRel(T) : T.type !== 'multipolygon') continue; let c = 0; const M = []; m.forEach((q, i) => { c += q; if (keepRel) M.push([c, S[ro[i]], ty[i]]); else if (ty[i] === 1) M.push([c, S[ro[i]]]) }); if (M.some(q => ways.has(q[0]))) rels.push({ id, t: T, m: M }) }
       else G.skip(t) } }
   fs.closeSync(fd); return { nodes, tagged, ways, rels, blocks }
 }

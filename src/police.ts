@@ -6,6 +6,7 @@ import type { Traffic, Other } from './traffic.ts'
 import type { People } from './people.ts'
 import type { Side, Way } from './priority.ts'
 import { speedOffence, type LawId } from './law.ts'
+import { WAY } from './streets.ts'
 type P2 = [number, number]
 export interface Ahead { f: number; gap: number; v: number; person: boolean; /** crossing, and out of your way within a second */ leaving: boolean }
 /** Watches the driving and reports every broken rule of the road. */
@@ -13,11 +14,14 @@ export class Police {
   excuse = -99; t = 0; street = ''; limit = 50; on = false; lat = 0; roadW = 6; ahead: Ahead | null = null; /** who goes before you at the next junction, and how far it is */ give: { f: number; side: Side; way: Way } | null = null; private owed = { t: -99, who: null as unknown }; private wasF = 99; private wasJ = 0; lastSignal = { '-1': -99, 1: -99 } as Record<string, number>; junction = false; oneWay = false; private last: Record<string, number> = {}; private hold: Record<string, number> = {}; private prev = { x: 0, z: 0 }; private stopped = new Map<object, number>(); private slowT = 0; private still = 99; private hist: { t: number; yaw: number; x: number; z: number }[] = []; private top: { id: LawId; t: number } | null = null; private wasRoad = 0; /** a line just passed without stopping: a stop within a metre of it still counts */ private over: { id: LawId; p: P2; d: P2; r: Rule | null }[] = []
   /** the limit that was broken */ booked = 50
   car: Car; cab: Cabin; w: World; tr: Traffic; ppl: People; report: (id: LawId | 'pavement') => void
+  /** banned turns near here, and when the car last came down the street they start from */ private came = new Map<string, number>()
+  /** Took a turn that a sign forbids? Judged once the car is well into the new street */
+  private banned(id: number, dir: P2) { const c = this.car; for (const [a, v, b] of this.w.map.bans) { const p = this.w.pos.get(v); if (!p || Math.abs(p[0] - c.x) > 45 || Math.abs(p[1] - c.z) > 45) continue; const x = p[0] - c.x, z = p[1] - c.z, d = Math.hypot(x, z), to = (x * dir[0] + z * dir[1]) / Math.max(d, .1), k = a + '>' + v; if (id === a && to > .8 && d < 40) this.came.set(k, this.t); else if (id === b && a !== b && to < -.8 && d > 12 && d < 34 && this.t - (this.came.get(k) ?? -99) < 14) { this.came.delete(k); this.once('turn', 8) } } }
   constructor(car: Car, cab: Cabin, w: World, tr: Traffic, ppl: People, report: (id: LawId | 'pavement') => void) { this.car = car; this.cab = cab; this.w = w; this.tr = tr; this.ppl = ppl; this.report = report }
   private get jx() { return this.w.corners }
   /** The loaded area moved: remembered places and lines move with it */
   moved(dx: number, dz: number) { for (const o of this.over) o.p = [o.p[0] + dx, o.p[1] + dz]; this.prev.x += dx; this.prev.z += dz; for (const h of this.hist) { h.x += dx; h.z += dz } const old = [...this.stopped] as [Rule, number][]; this.stopped.clear(); for (const [r, t] of old) { const q = this.w.rules.find(k => k.kind === r.kind && Math.hypot(k.p[0] - r.p[0] - dx, k.p[1] - r.p[1] - dz) < .5); if (q) this.stopped.set(q, t) } }
-  reset() { this.t = 0; this.over = []; this.excuse = -99; this.last = {}; this.hold = {}; this.stopped.clear(); this.hist = []; this.still = 99; this.lastSignal = { '-1': -99, 1: -99 }; this.top = null; this.owed.t = -99; this.prev = { x: this.car.x, z: this.car.z } }
+  reset() { this.t = 0; this.over = []; this.came.clear(); this.excuse = -99; this.last = {}; this.hold = {}; this.stopped.clear(); this.hist = []; this.still = 99; this.lastSignal = { '-1': -99, 1: -99 }; this.top = null; this.owed.t = -99; this.prev = { x: this.car.x, z: this.car.z } }
   private once(id: LawId | 'pavement', gap: number) { if (this.t - (this.last[id] ?? -99) < gap) return; this.last[id] = this.t; this.report(id) }
   private keep(k: string, on: boolean, dt: number, s: number) { this.hold[k] = on ? (this.hold[k] || 0) + dt : 0; return this.hold[k] > s }
   /** Has the driver already stopped at this line? */
@@ -36,6 +40,10 @@ export class Police {
     if (!on) { this.prev = { x: c.x, z: c.z }; return }
     if ((this.slowT -= dt) < 0) { this.slowT = .2; const n = w.nearest(c.x, c.z); if (n.road) { const along = n.dir[0] * sin + n.dir[1] * cos, near = this.jx.some(p => Math.hypot(p[0] - c.x, p[1] - c.z) < 15); this.junction = near; this.lat = n.side * Math.sign(along || 1); this.roadW = n.road.w; this.oneWay = n.road.one; if (n.road.ring) this.excuse = Math.max(this.excuse, this.t + 5); this.street = n.road.name || this.street; this.limit = w.limitAt(n.road); const away = Math.abs(along) > .8 && !near && n.dist < n.road.w
       if (this.keep('wrong', !n.road.one && n.road.kind !== 'service' && away && this.lat < -.9 && v > 10, .2, 3.5)) this.once('wrongside', 15); if (this.keep('against', n.road.one && n.road.kind !== 'service' && along < -.8 && !near && v > 8, .2, 1.6)) this.once('noentry', 20)
+      if (v > 3 && n.road.kind !== 'service' && Math.abs(along) > .85 && n.dist < n.road.w / 2 + .5) this.banned(n.road.id, along > 0 ? n.dir : [-n.dir[0], -n.dir[1]])
+      { const r = n.road, fwd = along > 0 || r.one, clear = Math.abs(along) > .9 && !near, big = /^(primary|secondary|tertiary)/.test(r.kind) && !r.ring && !(r.bits & WAY.bare), last = big && !r.one && this.jx.some(p => { const x = p[0] - c.x, z = p[1] - c.z, q = Math.abs(x * sin + z * cos); return q < 30 && Math.abs(-x * cos + z * sin) < 5 }) // unbroken for the last 30 m
+        if (this.keep('line', big && !r.one && clear && (r.lanes > 3 || !!(r.bits & WAY.noPass) || last) && this.lat < -.5 && v > 8, .2, .7)) this.once('line', 20)
+        const edge = r.one ? (r.lanes / 2 - 1) * 3.3 : r.w / 2 - 3.6; if (this.keep('bus', r.lanes > (r.one ? 1 : 3) && !!(r.bits & (fwd ? WAY.bus : WAY.busBack)) && clear && this.lat > edge + .9 && v > 10 && !this.w.priority.signal, .2, 3)) this.once('bus', 30) }
       this.hist.push({ t: this.t, yaw: c.yaw, x: c.x, z: c.z }); while (this.hist.length > 40) this.hist.shift()
       const old = this.hist.find(h => this.t - h.t < 6.5); if (old && Math.hypot(old.x - c.x, old.z - c.z) > 8 && this.jx.some(p => Math.hypot(p[0] - c.x, p[1] - c.z) < 17 || Math.hypot(p[0] - old.x, p[1] - old.z) < 9)) { const d = Math.atan2(Math.sin(c.yaw - old.yaw), Math.cos(c.yaw - old.yaw)); if (Math.abs(d) > .95) { if (!sig(Math.sign(d), 11) && this.t > this.excuse && !this.onlyBend(old, c)) this.once('signal', 9); this.hist = [] } } }
       const fast = speedOffence(v, this.limit), o = this.keep('fast', !!fast, .2, 1.1) /* not for passing the end of a slower street */ ? fast : null, rank = { speed1: 1, speed2: 2, speed3: 3 } as Record<string, number>; if (o) { if (!this.top || rank[o] > rank[this.top.id]) this.top = { id: o, t: this.t }; this.booked = this.limit } if (this.top && (!o || this.t - this.top.t > 2.5)) { this.once(this.top.id, 14); this.top = null } }

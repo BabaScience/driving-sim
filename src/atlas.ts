@@ -4,7 +4,7 @@ export interface Hit { name: string; kind: string; p: P2 }
 /** Where a point touches the street plan: the piece of street, and how far along it */
 export interface Snap { e: number; t: number; p: P2; d: number; dir: P2 }
 export interface Plan { steps: Node[]; pos: Map<number, P2>; adj: Map<number, Leg[]>; line: P2[]; metres: number; secs: number; end: P2; streets: string[] }
-interface Net { nm: string[]; id: number[]; x: number[]; z: number[]; rd: number[][] }
+interface Net { nm: string[]; id: number[]; x: number[]; z: number[]; rd: number[][]; /** turns a sign forbids: from point, over point, to point */ ban?: number[] }
 interface Extra { poi: [string, string, number, number][]; nums: [number, (string | number)[]][]; water: number[][]; green: number[][] }
 const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’'.,-]/g, ' ').replace(/\s+/g, ' ').trim()
 const KMH: Record<string, number> = { primary: 44, primary_link: 36, secondary: 40, secondary_link: 34, tertiary: 34, tertiary_link: 30, unclassified: 28, residential: 24, living_street: 11 }
@@ -22,14 +22,16 @@ export class Atlas {
     // sorted by where they start, so the ways out of a point lie together
     const N = X.length, M = a.length, first = this.first = new Int32Array(N + 1); for (const v of a) first[v + 1]++; for (let i = 0; i < N; i++) first[i + 1] += first[i]; const at = first.slice(); this.A = new Int32Array(M); this.B = new Int32Array(M); this.R = new Int32Array(M); this.L = new Float64Array(M); this.S = new Float64Array(M)
     for (let i = 0; i < M; i++) { const k = at[a[i]]++, q = this.roads[r[i]], l = Math.hypot(X[b[i]] - X[a[i]], Z[b[i]] - Z[a[i]]); this.A[k] = a[i]; this.B[k] = b[i]; this.R[k] = r[i]; this.L[k] = l; this.S[k] = l / Math.min(KMH[q.kind] || 24, q.lim >= 20 ? q.lim * .85 : 99) * 3.6 * (q.w < 3.4 ? 1.8 : 1) }
-    this.cost = new Float64Array(M); this.prev = new Int32Array(M); this.stamp = new Int32Array(M); this.ok = this.core()
+    this.cost = new Float64Array(M); this.prev = new Int32Array(M); this.stamp = new Int32Array(M); this.no = new Uint8Array(M); { const l = net.ban || [], find = (p: number, q: number) => { const o: number[] = []; for (let k = first[p]; k < first[p + 1]; k++) if (this.B[k] === q) o.push(k); return o }; for (let i = 0; i < l.length; i += 3) for (const p of find(l[i], l[i + 1])) for (const q of find(l[i + 1], l[i + 2])) { this.no[p] = 1; this.bans.add(p * M + q) } } this.ok = this.core()
     for (let k = 0; k < M; k++) { if (!this.ok[k]) continue; const p = this.A[k], q = this.B[k], n = Math.ceil(this.L[k] / 50) || 1; let last = -1; for (let i = 0; i <= n; i++) { const c = this.cell(X[p] + (X[q] - X[p]) * i / n, Z[p] + (Z[q] - Z[p]) * i / n); if (c === last) continue; last = c; const l = this.grid.get(c); l ? l.push(k) : this.grid.set(c, [k]) } }
     // what can be found: districts, places, and every street once per part of the city
     for (const h of [...zones, ...this.poi]) this.list.push({ key: ' ' + plain(h.kind === 'Metro' || h.kind === 'Stazione' ? `${h.kind} ${h.name}` : h.name), hit: h, r: RANK[h.kind] ?? 5 }); const S = new Map<string, number[]>(); this.roads.forEach((q, i) => { if (q.name) { const l = S.get(q.name); l ? l.push(i) : S.set(q.name, [i]) } }); for (const [n, l] of S) { const m = this.roads[l[l.length >> 1]].n, j = m[m.length >> 1]; this.list.push({ key: ' ' + plain(n), hit: { name: n, kind: 'Via', p: [X[j], Z[j]] }, r: RANK.Via }) }
   }
   static async load(zones: Hit[], base = './') { const get = async (f: string) => { const r = await fetch(`${base}roma/${f}.bin`); if (!r.ok) throw new Error(`${f} ${r.status}`); return JSON.parse(await new Response(new Blob([await r.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('gzip'))).text()) }, [n, x] = await Promise.all([get('net'), get('places')]); return new Atlas(n, x, zones) }
   private cell(x: number, z: number) { return Math.floor(x / 60) * 4096 + Math.floor(z / 60) }
-  private back(a: number, b: number) { const X = this.X, Z = this.Z, A = this.A, B = this.B; return ((X[B[a]] - X[A[a]]) * (X[B[b]] - X[A[b]]) + (Z[B[a]] - Z[A[a]]) * (Z[B[b]] - Z[A[b]])) / this.L[a] / this.L[b] < -.6 }
+  private bans = new Set<number>(); private no!: Uint8Array
+  /** Turning round, or a turn a sign forbids */
+  private back(a: number, b: number) { if (this.no[a] && this.bans.has(a * this.A.length + b)) return true; const X = this.X, Z = this.Z, A = this.A, B = this.B; return ((X[B[a]] - X[A[a]]) * (X[B[b]] - X[A[b]]) + (Z[B[a]] - Z[A[a]]) * (Z[B[b]] - Z[A[b]])) / this.L[a] / this.L[b] < -.6 }
   /** The biggest part of the plan where you can go from anywhere to anywhere without a U-turn */
   private core() { const M = this.A.length, into: number[][] = Array.from({ length: this.X.length }, () => []); for (let k = 0; k < M; k++) into[this.B[k]].push(k)
     const go = (s: number, fwd: boolean) => { const v = new Uint8Array(M), q = [s]; v[s] = 1; while (q.length) { const e = q.pop()!; if (fwd) for (let k = this.first[this.B[e]]; k < this.first[this.B[e] + 1]; k++) { if (!v[k] && !this.back(e, k)) { v[k] = 1; q.push(k) } } else for (const k of into[this.A[e]]) if (!v[k] && !this.back(k, e)) { v[k] = 1; q.push(k) } } return v }

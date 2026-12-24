@@ -1,0 +1,1 @@
+window.ready2 = async (...f) => { for (const n of f) { const s = document.createElement('script'); s.src = '/tests/' + n + '.js?' + Date.now(); document.head.append(s); await new Promise(r => s.onload = r) } }

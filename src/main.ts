@@ -25,6 +25,7 @@ import { Police } from './police.ts'
 import { Instructor, type Report } from './instructor.ts'
 import { Coach, LESSONS, type Lesson } from './coach.ts'
 import { PLACES } from './places.ts'
+import { Reports, form } from './reports.ts'
 import { Atlas, type Hit as Spot } from './atlas.ts'
 import { Maps, MapView, far, mins, type Go } from './maps.ts'
 import { Watch, type Review } from './review.ts'
@@ -196,10 +197,14 @@ function shut() { if (!panel) return; panel.hidden = true; panel = null; if (pau
 function leave() { const back = driving; driving = false; shut(); if (back) resume() }
 document.querySelectorAll<HTMLElement>('.panel').forEach(p => { p.onclick = e => { if (e.target === p) leave() }; p.querySelector<HTMLElement>('.close')!.onclick = leave })
 for (const [b, p] of [['goPad', 'pPad'], ['goOpts', 'pOpts'], ['goMusic', 'pMusic'], ['goInfo', 'pInfo']]) $(b).onclick = () => open(p)
+// ---- what players tell us
+const reports = new Reports(play.id, async body => import.meta.env.PROD ? (await fetch('./api/report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).status : 204, localStorage)
+const tellForm = form(reports, () => { const own = !!opt.home || !!going /* never where somebody lives */; return { lesson: started ? lesson : '', task: started ? spoken || '' : '', place: opt.home ? 'own' : opt.place, car: opt.car, level: opt.level, street: started ? street() : '', night: !!opt.night, rain: !!opt.rain, os, pad: !!input.raw0, v: __BUILT__, fps: Math.round(perf.fps), ...(started && !own && car.x < 1000 ? { x: Math.round(car.x + O.x), z: Math.round(car.z + O.z), yaw: +car.yaw.toFixed(2) } : {}) } }, () => leave())
+const tell = () => { tellForm(); open('pRep') }; for (const b of ['goRep', 'triRep', 'cardRep']) $(b).onclick = tell; $('hudRep').onclick = () => { driving = true; pause(); tell() }; setTimeout(() => void reports.flush(), 15000)
 const app = new App(); $('goApp').onclick = async () => { if (!await app.install()) open('pApp') }; $('goFull').onclick = () => void app.toggleFull(); $('goFresh').onclick = () => app.applyUpdate()
 app.onRefused = () => { const t = `Il browser non ha permesso lo schermo intero. Usa ${/Mac/.test(navigator.platform) ? 'Control + Comando + F' : 'F11'}.`; if (paused) $('lead').textContent = t; else say(t) }
 app.onChange = () => { $('goApp').hidden = app.installed; $('goFull').textContent = app.full ? 'Esci da schermo intero' : 'Schermo intero'; $('fresh').hidden = !app.update }; app.onChange()
-addEventListener('keydown', e => { if (e.code === 'KeyT' && !e.repeat && !e.metaKey && !e.ctrlKey && (e.target as HTMLElement).tagName !== 'INPUT') void app.toggleFull() })
+addEventListener('keydown', e => { if (e.code === 'KeyT' && !e.repeat && !e.metaKey && !e.ctrlKey && !/INPUT|TEXTAREA/.test((e.target as HTMLElement).tagName)) void app.toggleFull() })
 addEventListener('pointerdown', () => document.body.classList.remove('bypad'))
 const menuPad = new MenuPad(() => !paused ? null : panel || (!$('report').hidden ? null : !$('trip').hidden ? $('trip') : $('menu'))); menuPad.onBack = () => { if (panel) leave(); else if (!$('trip').hidden) leaveTrip(); else if (started) resume() }
 /** The controller picture while driving: big with names, small, or put away. */
@@ -257,7 +262,7 @@ function hud(dt: number) {
   if ((nameT -= dt) < 0) { nameT = .5; const n = car.x > 1000 ? 'Piazzale' : world.nearest(car.x, car.z).road?.name || ''; if (n && n !== streetName) { streetName = n; $('street').textContent = n; plateT = 6 } $('street').hidden = paused || !streetName }
   plateT -= dt; $('street').classList.toggle('gone', plateT < 0); { const v = `${licence.points} ${licence.fines}`; if (v !== licV) { licV = v; licT = 8 } licT -= dt; $('lic').classList.toggle('gone', licT < 0) } document.body.classList.toggle('nonav', !opt.nav)
   { const s = tour.step, on = !paused && !!s; $('tour').hidden = !on; if (s && on) { const ok = tour.praise > 0; $('tour').className = (s.drive ? 'small' : '') + (ok ? ' ok' : ''); $('tourN').textContent = `${tour.i + 1} di ${tour.steps.length}`; $('tourT').textContent = ok ? 'Bene' : s.t; const h = tour.hint || s.how; if ($('tourH').textContent !== h) $('tourH').textContent = h; $('tourH').className = tour.hint ? 'warn' : ''; $('tourB').style.transform = `scaleX(${(tour.i + (ok ? 1 : 0)) / tour.steps.length})`; if (input.pad) bigPad.update(tour.level, input.pad); bigPad.mark(s.keys, ok) } }
-  if (paused && !$('report').hidden) { const p = input.raw0, a = !!p?.buttons[0]?.pressed, b = !!p?.buttons[1]?.pressed; document.querySelectorAll<HTMLElement>('.padkey').forEach(e => { e.hidden = !p }); if (!a && !b) cardReady = true; else if (cardReady) { cardReady = false; $(a ? 'repAgain' : 'repClose').click() } } else cardReady = false
+  if (paused && !$('report').hidden && !panel) { const p = input.raw0, a = !!p?.buttons[0]?.pressed, b = !!p?.buttons[1]?.pressed; document.querySelectorAll<HTMLElement>('.padkey').forEach(e => { e.hidden = !p }); if (!a && !b) cardReady = true; else if (cardReady) { cardReady = false; $(a ? 'repAgain' : 'repClose').click() } } else cardReady = false
   if (paused) { gate(); const p = input.raw0, q = input.setup; const msg = !p ? 'Nessun controller rilevato. Clicca una volta su questa pagina, poi premi A sul controller.' : q ? `${q.step + 1} di ${SETUP.length}: ${q.wait && q.base ? 'lascia…' : SETUP[q.step][1]}` : `Collegato: ${p.id.replace(/\(.*/, '')}. ${p.mapping === 'standard' || input.maps[p.id] ? 'Muovi le levette e i grilletti: le barre devono seguirti.' : 'I suoi pulsanti hanno numeri insoliti. Clicca “Configura il controller”.'}`; if ($('padName').textContent !== msg) $('padName').textContent = msg; $('padSkip').hidden = !q; $<HTMLButtonElement>('padSet').disabled = !p || !!q; $('padReset').hidden = !p || !!q || !input.maps[p.id]; bar('bC', input.raw.clutch); bar('bB', input.raw.brake); bar('bG', input.raw.throttle); const s = input.raw.steer, u = $('bS').style; u.transform = `translateX(${s > 0 ? 50 : 50 + s * 50}%) scaleX(${Math.abs(s) / 2})` }
 }
 let waitT = 0

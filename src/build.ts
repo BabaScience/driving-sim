@@ -8,12 +8,11 @@ import { terrain, rough, subdivide, drape, noise, O } from './terrain.ts'
 import { buildHouses } from './buildings.ts'
 import { chunk, dress } from './scenery.ts'
 import { mat } from './materials.ts'
-import { Streets, KERB, TILE, YARD, TARGETS, rampHeight, anyCar, type P2, type Pt, type Road, type Poly } from './streets.ts'
+import { Streets, WAY, KERB, TILE, YARD, TARGETS, rampHeight, anyCar, type P2, type Pt, type Road, type Poly } from './streets.ts'
 import { Sheet, type Spot } from './sheet.ts'
 import { keyed } from './wire.ts'
 import { STARTS } from './places.ts'
-/** Wide roads: they get lane lines, limits and priority over the side streets */
-const BIG = /^(primary|secondary)/
+import { signage, Floor, BIG } from './signage.ts'
 /** Is anything already standing near here? */
 class Near { private m = new Map<number, P2[]>(); private s: number; constructor(s: number) { this.s = s } private k(x: number, z: number) { return (Math.floor(x / this.s) + 4000) * 10000 + Math.floor(z / this.s) + 4000 } add(x: number, z: number) { const k = this.k(x, z), l = this.m.get(k); l ? l.push([x, z]) : this.m.set(k, [[x, z]]) } has(x: number, z: number, d: number) { const n = Math.ceil(d / this.s); for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) for (const q of this.m.get(this.k(x + i * this.s, z + j * this.s)) || []) if (Math.hypot(q[0] - x, q[1] - z) < d) return true; return false } }
 const trees: Record<number, THREE.BufferGeometry[]> = {}
@@ -22,17 +21,18 @@ export interface Shape { near: Record<CarPart, THREE.BufferGeometry>; far: Recor
 /** Which half of the cycle each traffic light has, kept from one area to the next */
 const PHASE = new Map<number, number>()
 export class Builder extends Streets {
-  group = new THREE.Group(); shapes!: Record<Kind, Shape>; sheet = new Sheet(); private boards: THREE.BufferGeometry[] = []; seams!: (a: P2, b: P2) => boolean; private roadsAt = new Map<number, Road[]>(); private corners = new Near(20); private bins: { x: number; z: number; yaw: number }[] = []; private bikes: { x: number; z: number; yaw: number }[] = []; pairs: [THREE.InstancedMesh, THREE.InstancedMesh][] = []; small: THREE.InstancedMesh[] = []; markers: Record<string, THREE.Mesh> = {}
+  group = new THREE.Group(); shapes!: Record<Kind, Shape>; sheet = new Sheet(); private boards: THREE.BufferGeometry[] = []; seams!: (a: P2, b: P2) => boolean; roadsAt = new Map<number, Road[]>(); private corners = new Near(20); private bins: { x: number; z: number; yaw: number }[] = []; private bikes: { x: number; z: number; yaw: number }[] = []; pairs: [THREE.InstancedMesh, THREE.InstancedMesh][] = []; small: THREE.InstancedMesh[] = []; markers: Record<string, THREE.Mesh> = {}
+  private poles: THREE.BufferGeometry[] = []; private floor!: Floor; /** traffic lights, before they are built */ lamps: P2[] = []; lampAt: { p: P2; dir: P2; w: number; road: Road }[] = []; /** bus stops: middle and half length */ stopZones: [number, number, number][] = []; lineAt!: (p: P2, a: { dir: P2; w: number; road: Road }, kind: 'stop' | 'yield' | 'lights') => void
   tiles: [number, number, number, number][] = []; time: Record<string, number> = {}
   /** Dice that always fall the same way for the same place in the city */
   dice(x: number, z: number) { return rng(Math.imul(Math.round((x + O.x) * 4), 73856093) ^ Math.imul(Math.round((z + O.z) * 4), 19349663)) }
-  private corner(x: number, z: number, d: number) { return this.corners.has(x, z, d) }
+  corner(x: number, z: number, d: number) { return this.corners.has(x, z, d) }
   build() {
     let t = performance.now(); const lap = (n: string) => { const q = performance.now(); this.time[n] = Math.round(q - t); t = q }, M = this.map
     // touching houses share a wall line: draw each a few centimetres apart so the walls do not flicker
     for (const b of M.buildings) { const n = b.pts.length, x = b.pts.reduce((v, p) => v + p[0], 0) / n, z = b.pts.reduce((v, p) => v + p[1], 0) / n, k = .02 + b.id % 7 * .012; b.pts = b.pts.map(p => { const d = Math.hypot(p[0] - x, p[1] - z) || 1; return [p[0] - (p[0] - x) / d * k, p[1] - (p[1] - z) / d * k] as P2 }) }
     this.index(); for (const r of M.roads) for (const n of r.nodes) { const l = this.roadsAt.get(n); l ? l.push(r) : this.roadsAt.set(n, [r]) } for (const [id, p] of this.pos) if (this.junction(id)) this.corners.add(...p); lap('index')
-    this.ground(); lap('ground'); buildHouses(M.buildings, this.places.shops, { group: this.group, many: (g, m, l, c, k, low) => this.many(g, m, l, c, k, true, low), addSeg: (a, b, c, d) => this.wall(a, b, c, d), roadNear: (x, z) => this.nearest(x, z).dist, sheet: this.sheet }); lap('houses'); this.paint(); lap('paint'); this.furniture(); lap('furniture'); this.parked(); lap('parked'); this.plants(); lap('plants')
+    this.ground(); lap('ground'); buildHouses(M.buildings, this.places.shops, { group: this.group, many: (g, m, l, c, k, low) => this.many(g, m, l, c, k, true, low), addSeg: (a, b, c, d) => this.wall(a, b, c, d), roadNear: (x, z) => this.nearest(x, z).dist, sheet: this.sheet }); lap('houses'); this.furniture(); lap('furniture'); this.parked(); lap('parked'); this.paintAll(); lap('paint'); this.plants(); lap('plants')
     dress({ group: this.group, map: M, seams: this.seams, dice: (x, z) => this.dice(x, z), isRoad: (x, z) => this.isRoad(x, z), isBuilding: (x, z) => this.isBuilding(x, z), addSeg: (a, b, c, d) => this.addSeg(a, b, c, d), addBox: (x, z, y, a, b) => this.addBox(x, z, y, a, b), many: (g, m, l, c = true, k) => this.many(g, m, l, c, k), flat: (p, y, m, a, b) => this.flat(p, y, m, a, b), dip: (x, z, r, d) => this.dip(x, z, r, d) }, this.bins, this.bikes); lap('dress'); this.horizon()
     if (this.boards.length) this.group.add(new THREE.Mesh(merge(this.boards), mat('board'))); for (const m of this.sheet.meshes(merge)) this.group.add(m)
     drape(this.group); lap('drape')
@@ -56,7 +56,7 @@ export class Builder extends Streets {
     for (const l of B.values()) { const s = new THREE.Box3(), parts = l.map(o => { const q = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); q.applyMatrix4(o.matrixWorld); q.morphAttributes = {}; return q }), g = l.length > 1 ? mergeGeometries(parts) : parts[0]; if (!g) continue; const small = l.every(o => o.geometry.boundingSphere!.radius * o.matrixWorld.getMaxScaleOnAxis() < 3), m = new THREE.Mesh(g, l[0].material); m.castShadow = l[0].castShadow; m.receiveShadow = l[0].receiveShadow; m.renderOrder = l[0].renderOrder; g.computeBoundingBox(); s.copy(g.boundingBox!); const c = s.getCenter(new THREE.Vector3()); m.userData = small ? { cell: [c.x, c.z], near: 230 + s.getSize(new THREE.Vector3()).length() / 2 } : { cell: [c.x, c.z] }; for (const o of l) o.removeFromParent(); root.add(m) }
   }
 
-  private junction(id: number) { return new Set([...(this.adj.get(id) || []).map(e => e.to), ...[...this.adjIn(id)]]).size > 2 }
+  junction(id: number) { return new Set([...(this.adj.get(id) || []).map(e => e.to), ...[...this.adjIn(id)]]).size > 2 }
   private inn?: Map<number, number[]>
   private adjIn(id: number) { if (!this.inn) { this.inn = new Map(); for (const [a, l] of this.adj) for (const e of l) { const q = this.inn.get(e.to); q ? q.push(a) : this.inn.set(e.to, [a]) } } return this.inn.get(id) || [] }
 
@@ -83,48 +83,25 @@ export class Builder extends Streets {
     for (const p of M.walk) for (const ring of [p.o, ...p.h]) ring.forEach((p0, i) => { const p1 = ring[(i + 1) % ring.length]; if (this.seams(p0, p1)) return; cut(p0, p1, (a, b) => { const x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2; if (!inside(x, z) || this.near(x, z, 1.2)) return; quad(a, b, -1.5, KERB + .03); rail(a, b) }) })
     if (v.length) { const g = new THREE.BufferGeometry(), u: number[] = []; for (let i = 0; i < v.length; i += 3) u.push(v[i] + O.x + v[i + 2] + O.z, v[i + 1]); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat('bank')); m.receiveShadow = m.castShadow = true; this.group.add(m) } }
   /** Direction of travel where a sign or light stands */
-  private approach(n: Pt): { dir: P2; w: number; road: Road } | null {
+  approach(n: Pt): { dir: P2; w: number; road: Road } | null {
     const roads = this.roadsAt.get(n.id) || []; const r = roads.find(q => q.kind !== 'service') || roads[0]; if (!r) return null
     const i = r.nodes.indexOf(n.id), a = r.pts[Math.max(0, i - 1)], b = r.pts[Math.min(r.pts.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; let d: P2 = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]
     if (n.dir === 'backward') d = [-d[0], -d[1]]
     else if (!r.one && n.dir !== 'forward') { const dist = (s: number) => { let l = 0; for (let k = i; k >= 0 && k < r.nodes.length; k += s) { if (k !== i) l += Math.hypot(r.pts[k][0] - r.pts[k - s][0], r.pts[k][1] - r.pts[k - s][1]); if (k !== i && this.junction(r.nodes[k])) return l } return 1e9 }; if (dist(-1) < dist(1)) d = [-d[0], -d[1]] }
     return { dir: d, w: r.w, road: r }
   }
-  private decal(list: number[], x: number, z: number, d: P2, along: number, across: number, y = .012) { const [dx, dz] = d, rx = -dz, rz = dx, a = along / 2, c = across / 2, q = [[-a, -c], [a, -c], [a, c], [-a, c]].map(([f, s]) => [x + dx * f + rx * s, y, z + dz * f + rz * s]); list.push(...q[0], ...q[2], ...q[1], ...q[0], ...q[3], ...q[2]) }
-  private paintMesh(v: number[], color = 0xdfddd3) { if (!v.length) return; const raw = new THREE.BufferGeometry(); raw.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); const g = subdivide(raw, 2.5), n = new Float32Array(g.attributes.position.count * 3); for (let i = 1; i < n.length; i += 3) n[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); const u = new Float32Array(n.length / 3 * 2); for (let i = 0; i < u.length; i += 2) { u[i] = (g.attributes.position.getX(i / 2) + O.x) / 5; u[i + 1] = (g.attributes.position.getZ(i / 2) + O.z) / 5 } g.setAttribute('uv', new THREE.BufferAttribute(u, 2)); const m = new THREE.Mesh(g, mat(color === 0xdfddd3 ? 'paint' : 'paint:blue')); m.receiveShadow = true; this.group.add(m) }
-  private paint() {
-    const v: number[] = [], M = this.map
-    const clear = (x: number, z: number, d: number) => !this.corner(x, z, d)
-    for (const r of M.roads) {
-      if (r.kind === 'service' || r.kind === 'living_street') continue
-      const off: number[] = []; if (!r.one) { if (r.w > 5 && r.kind !== 'residential') { off.push(0); if (r.lanes > 3) off.push(-3.3, 3.3) } } else for (let k = 1; k < r.lanes; k++) off.push(r.kind === 'residential' ? 99 : -r.lanes * 3.3 / 2 + k * 3.3)
-      let acc = 0; for (let i = 1; i < r.pts.length; i++) { const a = r.pts[i - 1], b = r.pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), d: P2 = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]
-        for (let s = (6 - acc % 6) % 6; s < L; s += 6) for (const o of off) { if (o > 50) continue; const x = a[0] + d[0] * s - d[1] * o, z = a[1] + d[1] * s + d[0] * o; if (clear(x, z, 9) && this.isRoad(x, z)) this.decal(v, x, z, d, 3, .12) }
-        if (r.kind !== 'residential') for (let s = 1; s < L; s += 2) for (const e of [-1, 1]) { const o = e * (r.w / 2 - .35), x = a[0] + d[0] * s - d[1] * o, z = a[1] + d[1] * s + d[0] * o; if (this.isRoad(x, z) && !this.isRoad(x - d[1] * e * 1.1, z + d[0] * e * 1.1)) this.decal(v, x, z, d, 2.02, .12) } acc += L }
-    }
-    for (const c of M.crossings) { const a = this.approach(c); if (!a || a.road.kind === 'service') continue; const w = a.w + 1; for (let o = -w / 2 + .3; o < w / 2; o += 1) { const x = c.p[0] - a.dir[1] * o, z = c.p[1] + a.dir[0] * o; if (this.isRoad(x, z)) this.decal(v, x, z, a.dir, 3.4, .5, .014) } }
-    this.paintMesh(v)
-  }
+  private paintMesh(v: number[], color = 'white') { if (!v.length) return; const raw = new THREE.BufferGeometry(); raw.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); const g = subdivide(raw, 2.5), n = new Float32Array(g.attributes.position.count * 3); for (let i = 1; i < n.length; i += 3) n[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); const u = new Float32Array(n.length / 3 * 2); for (let i = 0; i < u.length; i += 2) { u[i] = (g.attributes.position.getX(i / 2) + O.x) / 5; u[i + 1] = (g.attributes.position.getZ(i / 2) + O.z) / 5 } g.setAttribute('uv', new THREE.BufferAttribute(u, 2)); const m = new THREE.Mesh(g, mat(color === 'steel' ? 'rails' : color === 'white' ? 'paint' : 'paint:' + color)); m.receiveShadow = true; this.group.add(m) }
   /** A house wall, open where a street runs under the house */
   private wall(ax: number, az: number, bx: number, bz: number) {
     const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az))), at = (i: number): P2 => [ax + (bx - ax) * i / n, az + (bz - az) * i / n], open = (i: number) => { const p = at(i + .5); if (!this.isRoad(p[0], p[1])) return false; const q = this.nearest(p[0], p[1]); return !!q.road && q.road.kind !== 'service' && q.dist < q.road.w / 2 - .3 }
     for (let i = 0, from = 0; i <= n; i++) if (i === n || open(i)) { if (i > from) this.addSeg(...at(from), ...at(i)); from = i + 1 }
   }
   private furniture() {
-    const M = this.map, pole = mat('pole'), poles: THREE.BufferGeometry[] = [], v: number[] = []
-    const spot = (n: Pt) => { const a = this.approach(n); if (!a) return null; const [dx, dz] = a.dir; const free = (o: number) => !this.isRoad(n.p[0] - dz * o, n.p[1] + dx * o); let o = a.w / 2 + .5; for (let k = 0; k < 14 && !free(o); k++) o += .4; if (!free(o)) for (let k = 0; k < 14; k++) if (free(-a.w / 2 - .5 - k * .4)) { o = -a.w / 2 - .5 - k * .4; break } return { ...a, x: n.p[0] - dz * o, z: n.p[1] + dx * o } }
-    const line = (n: Pt, a: { dir: P2; w: number; road: Road }, teeth: boolean) => { const from = a.road.one ? -a.w / 2 + .3 : .1; if (teeth) { for (let o = from; o < a.w / 2 - .3; o += .9) this.decal(v, n.p[0] - a.dir[1] * (o + .3), n.p[1] + a.dir[0] * (o + .3), a.dir, .6, .5) } else { const c = (from + a.w / 2 - .3) / 2; this.decal(v, n.p[0] - a.dir[1] * c, n.p[1] + a.dir[0] * c, a.dir, .45, a.w / 2 - .3 - from) } }
-    const plateS = (kind: string, x: number, z: number, d: P2, y: number, s = .62) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(s, s), this.signMat(kind)); m.position.set(x - d[0] * .06, y, z - d[1] * .06); m.rotation.y = Math.atan2(-d[0], -d[1]); this.group.add(m); const b = new THREE.Mesh(new THREE.CircleGeometry(s * .4, 8), pole); b.position.set(x - d[0] * .05, y, z - d[1] * .05); b.rotation.y = m.rotation.y + Math.PI; this.group.add(b) }
-    const post = (x: number, z: number, h: number, r = .035) => { const g = new THREE.CylinderGeometry(r, r, h, 8); g.translate(x, h / 2 + KERB, z); poles.push(g); if (!this.isRoad(x, z)) this.addBox(x, z, 0, r * 2 + .06, r * 2 + .06) }
-    for (const [l, k] of [[M.stops, 'stop'], [M.yields, 'yield']] as const) for (const n of l) { const s = spot(n); if (!s) continue; line(n, s, k === 'yield'); if (k === 'stop') this.word(n.p, s); if (!this.isRoad(s.x, s.z)) { post(s.x, s.z, 2.5); plateS(k, s.x, s.z, s.dir, 2.3, .7) } this.rules.push({ kind: k, p: n.p, dir: s.dir, w: s.w }) }
-    // side streets that meet a bigger road without a sign on the map: a give-way sign, as on the real streets
-    this.priority = new Priority(this.adj, this.pos, this.rules, M.signals.flatMap(n => { const a = this.approach(n); return a ? [{ p: n.p, dir: a.dir }] : [] })); for (const j of this.priority.at.values()) for (const a of j.in) { if (!a.sign || j.lit && (BIG.test(a.road.kind) || Math.hypot(j.p[0] - this.pos.get(a.from)![0], j.p[1] - this.pos.get(a.from)![1]) < 25 && this.priority.at.has(a.from)) /* inside a junction with lights */) continue; const main = Math.max(...j.in.filter(q => !q.sign).map(q => q.road.w), 6), sharp = Math.max(...j.in.filter(q => !q.sign).map(q => Math.abs(q.dir[0] * a.dir[1] - q.dir[1] * a.dir[0])), .3), back = (main / 2 + a.road.w / 2 * Math.sqrt(1 - Math.min(1, sharp) ** 2)) / sharp + 1.2, g = a.street.find(q => back >= q.left && back <= q.left + q.len) /* a street that joins at a narrow angle meets the bigger road earlier */; if (!g || this.rules.some(r => r.kind !== 'noentry' && r.dir[0] * a.dir[0] + r.dir[1] * a.dir[1] > .7 && Math.hypot(r.p[0] - j.p[0], r.p[1] - j.p[1]) < 26)) continue
-      const at = g.len + g.left - back, p: P2 = [g.a[0] + g.dir[0] * at, g.a[1] + g.dir[1] * at], [dx, dz] = g.dir; let o = a.road.w / 2 + .5; for (let k = 0; k < 14 && this.isRoad(p[0] - dz * o, p[1] + dx * o); k++) o += .4; const x = p[0] - dz * o, z = p[1] + dx * o; const end = a.street[a.street.length - 1]; if (end.left + end.len > 14) /* not on the short gaps through the middle of a wide road */ line({ id: j.id, p } as Pt, { dir: g.dir, w: a.road.w, road: a.road as Road }, true); if (!this.isRoad(x, z) && !this.isBuilding(x, z)) { post(x, z, 2.5); plateS('yield', x, z, g.dir, 2.3, .7) } this.rules.push({ kind: 'yield', p, dir: g.dir, w: a.road.w }) }
-    // no-entry signs at the exit end of one-way streets
-    for (const r of M.roads) if (r.one && r.kind !== 'service' && !BIG.test(r.kind)) { const e = r.nodes.length - 1, n = r.nodes[e]; const out = (this.adj.get(n) || []).map(q => q.road); if (!this.junction(n) || out.some(q => q.one && q.name === r.name && q !== r)) continue; const a = r.pts[e - 1], b = r.pts[e], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1) continue; const d: P2 = [(a[0] - b[0]) / L, (a[1] - b[1]) / L], q: P2 = [b[0] + d[0] * Math.min(L, 8), b[1] + d[1] * Math.min(L, 8)]; let o = r.w / 2 + .4; for (let k = 0; k < 12 && this.isRoad(q[0] - d[1] * o, q[1] + d[0] * o); k++) o += .4; const x = q[0] - d[1] * o, z = q[1] + d[0] * o; if (this.isBuilding(x, z) || this.isRoad(x, z) || Math.abs(x) > M.half - 2 || Math.abs(z) > M.half - 2) continue; post(x, z, 2.5); plateS('noentry', x, z, d, 2.3); this.rules.push({ kind: 'noentry', p: q, dir: d, w: r.w }) }
-    this.moreSigns(post, plateS)
+    const M = this.map, pole = mat('pole'), poles = this.poles, post = (x: number, z: number, h: number, r?: number) => this.post(x, z, h, r), spot = (n: Pt) => { const a = this.approach(n); if (!a) return null; const [dx, dz] = a.dir; const free = (o: number) => !this.isRoad(n.p[0] - dz * o, n.p[1] + dx * o); let o = a.w / 2 + .5; for (let k = 0; k < 14 && !free(o); k++) o += .4; if (!free(o)) for (let k = 0; k < 14; k++) if (free(-a.w / 2 - .5 - k * .4)) { o = -a.w / 2 - .5 - k * .4; break } return { ...a, x: n.p[0] - dz * o, z: n.p[1] + dx * o } }
+    for (const n of M.signals) { const a = this.approach(n); if (a) { this.lamps.push(n.p); this.lampAt.push({ p: n.p, ...a }) } }
+    const S = signage(this); this.floor = S.floor; this.boardsUp(S.taken, S.take)
     // traffic lights
-    for (const n of [...M.signals].sort((a, b) => +PHASE.has(b.id) - +PHASE.has(a.id))) { const s = spot(n); if (!s) continue; line(n, s, false)
+    for (const n of [...M.signals].sort((a, b) => +PHASE.has(b.id) - +PHASE.has(a.id))) { const s = spot(n); if (!s) continue; this.lineAt(n.p, s, 'lights')
       const near = this.signals.filter(q => Math.hypot(q.p[0] - n.p[0], q.p[1] - n.p[1]) < 60), like = near.find(q => Math.abs(q.dir[0] * s.dir[0] + q.dir[1] * s.dir[1]) > .72), group = PHASE.get(n.id) ?? (like ? like.group : near.length ? 1 - near[0].group : +(Math.abs(s.dir[0]) > Math.abs(s.dir[1])) /* from its direction, so a light keeps its phase when the streets around it are loaded again */); PHASE.set(n.id, group); const lamps = ['red', 'yellow', 'green'].map(c => mat(`lamp:${group},${c}`))
       const g = new THREE.Group(); g.add(new THREE.Mesh(box(.32, .95, .22), mat('lightbox'))); lamps.forEach((m, i) => { const l = new THREE.Mesh(new THREE.CircleGeometry(.115, 20), m); l.position.set(0, .3 - i * .3, .115); g.add(l); const h = new THREE.Mesh(new THREE.CylinderGeometry(.13, .13, .16, 14, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2), mat('hood')); h.position.set(0, .3 - i * .3, .19); g.add(h) })
       g.position.set(s.x, 2.95, s.z); g.rotation.y = Math.atan2(-s.dir[0], -s.dir[1]); this.group.add(g)
@@ -137,29 +114,24 @@ export class Builder extends Streets {
     for (const [x, z, n] of spots) { post(x, z, 7.2, .06); const ry = -Math.atan2(n[1], n[0]); poles.push(box(1.7, .07, .07, x + n[0] * .8, 7.3, z + n[1] * .8, 0, ry)); heads.push(box(.6, .1, .24, x + n[0] * 1.6, 7.26, z + n[1] * 1.6, 0, ry)); pools.push(new THREE.PlaneGeometry(17, 17).rotateX(-Math.PI / 2).translate(x + n[0] * 2.2, .16, z + n[1] * 2.2)) }
     if (heads.length) this.group.add(new THREE.Mesh(merge(heads), mat('head')))
     if (pools.length) this.group.add(new THREE.Mesh(merge(pools), mat('pool')))
-    if (poles.length) { const ps = new THREE.Mesh(merge(poles), pole); ps.castShadow = true; this.group.add(ps) } this.paintMesh(v)
+    if (poles.length) { const ps = new THREE.Mesh(merge(poles), pole); ps.castShadow = true; this.group.add(ps) }
   }
-  private word(p: P2, a: { dir: P2; w: number; road: Road }) { const o = a.road.one ? 0 : a.w / 4, g = new THREE.PlaneGeometry(2.3, 2.6).rotateX(-Math.PI / 2).rotateY(Math.atan2(-a.dir[0], -a.dir[1])).translate(p[0] - a.dir[0] * 2.6 - a.dir[1] * o, .02, p[1] - a.dir[1] * 2.6 + a.dir[0] * o), m = new THREE.Mesh(g, mat('word')); m.receiveShadow = true; this.group.add(m) }
-  /** Signs that belong to the street layout: one-way, crossings, limits, parking, street names, bus stops, metro */
-  private moreSigns(post: (x: number, z: number, h: number, r?: number) => void, plateS: (k: string, x: number, z: number, d: P2, y: number, s?: number) => void) {
-    const M = this.map, used: P2[] = [], free = (x: number, z: number, g = 5) => !this.isRoad(x, z) && !this.isBuilding(x, z) && Math.abs(x) < M.half - 5 && Math.abs(z) < M.half - 5 && used.every(q => Math.hypot(q[0] - x, q[1] - z) > g)
+  /** Everything painted on the road, once the parking spaces are known too */
+  private paintAll() { const f = this.floor; for (const [c, v] of Object.entries(f.lists)) this.paintMesh(v, c); if (!f.v.length) return; const g = new THREE.BufferGeometry(), n = new Float32Array(f.v.length); for (let i = 1; i < n.length; i += 3) n[i] = 1; g.setAttribute('position', new THREE.Float32BufferAttribute(f.v, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(f.u, 2)); const m = new THREE.Mesh(g, mat('roadsigns')); m.receiveShadow = true; this.group.add(m) }
+  /** A pole you can drive into */
+  post(x: number, z: number, h: number, r = .035) { const g = new THREE.CylinderGeometry(r, r, h, 8); g.translate(x, h / 2 + KERB, z); this.poles.push(g); if (!this.isRoad(x, z)) this.addBox(x, z, 0, r * 2 + .06, r * 2 + .06) }
+  /** Works out who goes first from the signs on the map and the size of the streets */
+  sortOut() { this.priority = new Priority(this.adj, this.pos, this.rules, this.lampAt) }
+  /** Street names, bus stops, metro */
+  private boardsUp(taken: (x: number, z: number, g: number) => boolean, take: (x: number, z: number) => void) {
+    const M = this.map, post = (x: number, z: number, h: number, r?: number) => this.post(x, z, h, r), used = { push: (p: P2) => take(...p) }, free = (x: number, z: number, g = 2.5) => !this.isRoad(x, z) && !this.isBuilding(x, z) && Math.abs(x) < M.half - 5 && Math.abs(z) < M.half - 5 && !taken(x, z, g)
     const side = (p: P2, d: P2, w: number, s = 1): P2 | null => { for (let o = w / 2 + .45; o < w / 2 + 6; o += .4) { const x = p[0] - d[1] * o * s, z = p[1] + d[0] * o * s; if (!this.isRoad(x, z)) return free(x, z) ? [x, z] : null } return null }
-    const put = (k: string, p: P2, d: P2, w: number, s = .62) => { const q = side(p, d, w); if (!q) return false; used.push(q); post(q[0], q[1], 2.55); plateS(k, q[0], q[1], d, 2.3, s); return true }
-    const along = (r: Road, dist: number, back = false): { p: P2; d: P2 } | null => { const l = back ? [...r.pts].reverse() : r.pts; for (let i = 1; i < l.length; i++) { const L = Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]), d: P2 = [(l[i][0] - l[i - 1][0]) / L, (l[i][1] - l[i - 1][1]) / L]; if (dist <= L) return { p: [l[i - 1][0] + d[0] * dist, l[i - 1][1] + d[1] * dist], d }; dist -= L } return null }
-    for (const c of M.crossings) { const a = this.approach(c); if (!a || a.road.kind === 'service') continue; put('zebra', [c.p[0] - a.dir[0] * 2.4, c.p[1] - a.dir[1] * 2.4], a.dir, a.w); if (!a.road.one) put('zebra', [c.p[0] + a.dir[0] * 2.4, c.p[1] + a.dir[1] * 2.4], [-a.dir[0], -a.dir[1]], a.w) }
-    for (const r of M.roads) { if (r.kind === 'service') continue; const q = along(r, 9); if (r.one && /residential|living/.test(r.kind) && q) put('oneway', q.p, q.d, r.w, .8)
-      if (BIG.test(r.kind)) { const a = along(r, 26), b = along(r, 48); if (a) put('limit' + this.limitAt(r), a.p, a.d, r.w, .66); if (b) put('noparking', b.p, b.d, r.w, .55) } else if (this.limitAt(r) !== 50 && !/service|living/.test(r.kind)) { const a = along(r, 17); if (a) put('limit' + this.limitAt(r), a.p, a.d, r.w, .55) } }
-    for (const s of this.signals) put('lights', [s.p[0] - s.dir[0] * 42, s.p[1] - s.dir[1] * 42], s.dir, s.w)
-    for (const [i, b] of this.places.bays.entries()) if (i % 30 === 0) { const d: P2 = [Math.sin(b[2]), -Math.cos(b[2])], x = b[0] + d[0] * (b[3] / 2 + .8), z = b[1] + d[1] * (b[3] / 2 + .8); if (free(x, z)) { used.push([x, z]); post(x, z, 2.4); plateS('parking', x, z, [-d[0], -d[1]], 2.15) } }
-    { const v: number[] = []; for (const [x, z, yaw, l, w] of this.places.bays) { const d: P2 = [Math.sin(yaw), -Math.cos(yaw)]; for (const s of [-1, 1]) if (this.isRoad(x - d[1] * s * w / 2, z + d[0] * s * w / 2)) this.decal(v, x - d[1] * s * w / 2, z + d[0] * s * w / 2, d, l, .1, .016) } if (v.length) this.paintMesh(v) }
     const board = (s: Spot, w: number, h: number, x: number, y: number, z: number, ry: number) => { this.sheet.quad(s, w, h, x, y, z, ry); this.boards.push(box(w + .02, h + .02, .05, 0, 0, 0).rotateY(ry).translate(x, y, z)) }
     for (const b of this.places.bus) { if (Math.max(...b.p.map(Math.abs)) > M.half - 6) continue; const n = this.nearest(...b.p); let q: P2 | null = this.isRoad(...b.p) || this.isBuilding(...b.p) ? n.road && side(b.p, n.dir, n.road.w) : b.p; if (!q) continue; used.push(q); post(q[0], q[1], 2.9); board(this.sheet.get('bus' + b.n, 144, 240, g => { g.scale(.75, .75); drawBus(g, b.n) }), .5, .83, q[0], 2.5, q[1], Math.atan2(-n.dir[0], -n.dir[1])) }
     // street plates on both arms of named junctions
-    for (const [id, p] of this.pos) { const e = (this.adj.get(id) || []).filter(q => q.road.name && q.road.kind !== 'service'), names = new Set(e.map(q => q.road.name)); if (names.size < 2) continue; for (const n of names) { const q = e.find(k => k.road.name === n)!, c: P2 = [p[0] + q.dir[0] * 9, p[1] + q.dir[1] * 9], s = side(c, q.dir, q.road.w); if (!s || used.some(u => Math.hypot(u[0] - s[0], u[1] - s[1]) < 3)) continue; used.push(s); post(s[0], s[1], 2.75, .04); board(this.sheet.get(n, 320, 120, g => { g.scale(320 / 768, 320 / 768); drawPlate(g, n) }), 1.05, .4, s[0], 2.62, s[1], Math.atan2(-q.dir[1], q.dir[0]) + Math.PI / 2) } }
+    for (const [id, p] of this.pos) { const e = (this.adj.get(id) || []).filter(q => q.road.name && q.road.kind !== 'service'), names = new Set(e.map(q => q.road.name)); if (names.size < 2) continue; for (const n of names) { const q = e.find(k => k.road.name === n)!, c: P2 = [p[0] + q.dir[0] * 9, p[1] + q.dir[1] * 9], s = side(c, q.dir, q.road.w); if (!s) continue; used.push(s); post(s[0], s[1], 2.75, .04); board(this.sheet.get(n, 320, 120, g => { g.scale(320 / 768, 320 / 768); drawPlate(g, n) }), 1.05, .4, s[0], 2.62, s[1], Math.atan2(-q.dir[1], q.dir[0]) + Math.PI / 2) } }
     for (const [x, z] of this.places.metros) { if (this.isRoad(x, z)) continue; post(x, z, 5, .08); board(this.sheet.get('METRO', 200, 200, g => { g.fillStyle = '#d0021b'; g.beginPath(); g.roundRect(4, 4, 192, 192, 20); g.fill(); g.fillStyle = '#fff'; g.font = 'bold 165px "Helvetica Neue",Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('M', 100, 110) }), 1.1, 1.1, x, 4.9, z, .6) }
   }
-  private signMat(k: string) { return mat('sign:' + k) }
-
   /** Many copies of one shape, split into map blocks so off-screen blocks cost nothing */
   many(g: THREE.BufferGeometry, m: THREE.Material, list: THREE.Matrix4[], cast = true, colors?: THREE.Color[], level = false, low?: THREE.BufferGeometry, reach = 0) {
     const cells = new Map<string, number[]>(); list.forEach((q, i) => { const k = `${Math.floor(q.elements[12] / 90)},${Math.floor(q.elements[14] / 90)}`; const l = cells.get(k); l ? l.push(i) : cells.set(k, [i]) })
@@ -176,13 +148,15 @@ export class Builder extends Streets {
   }
   private parked() {
     let r = rng(5); const M = this.map, taken = new Near(8), zebra = new Near(10), list: { x: number; z: number; yaw: number; kind: Kind; c: number }[] = []; for (const c of M.crossings) zebra.add(...c.p); const push = (q: typeof list[0]) => { list.push(q); taken.add(q.x, q.z) }, free0 = STARTS.map(s => [s[0] - O.x, s[1] - O.z, s[2]]).filter(s => Math.abs(s[0]) < 940 && Math.abs(s[1]) < 940)
-    for (const rd of M.roads) { if (rd.kind !== 'residential') continue; r = rng(rd.id | 0)
-      for (const side of [1, -1]) { let acc = 3 + r() * 3; for (let i = 1; i < rd.pts.length; i++) { const a = rd.pts[i - 1], b = rd.pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), d: P2 = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]
-        while (acc < L - 2) { const o = (rd.w / 2 - 1.05) * side, x = a[0] + d[0] * acc - d[1] * o, z = a[1] + d[1] * acc + d[0] * o; acc += 5.2 + r() * 1.1; const lot = r(); if (lot > (side < 0 ? rd.one ? .18 : .4 : .76)) continue // the aerial photo shows most cars along one side
+    for (const rd of M.roads) { if (rd.kind !== 'residential' || rd.bits & (WAY.noStop | WAY.noPark)) continue; r = rng(rd.id | 0); const paid = rd.bits & WAY.paid || Math.hypot(rd.pts[0][0] + O.x + 7526, rd.pts[0][1] + O.z - 2973) < 4400 && r() < .8
+      for (const side of [1, -1]) { if (rd.bits & (side > 0 ? WAY.bikeR : WAY.bikeL)) continue; let acc = 3 + r() * 3; for (let i = 1; i < rd.pts.length; i++) { const a = rd.pts[i - 1], b = rd.pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), d: P2 = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]
+        while (acc < L - 2) { const o = (rd.w / 2 - 1.05) * side, x = a[0] + d[0] * acc - d[1] * o, z = a[1] + d[1] * acc + d[0] * o; acc += 5.6; const lot = r(), empty = lot > (side < 0 ? rd.one ? .18 : .4 : .76) // the aerial photo shows most cars along one side
           const bend = (j: number) => { const p = rd.pts[j - 1], q = rd.pts[j], e = rd.pts[j + 1]; if (!p || !e) return false; const u = Math.atan2(q[1] - p[1], q[0] - p[0]), v = Math.atan2(e[1] - q[1], e[0] - q[0]); return Math.abs(Math.atan2(Math.sin(v - u), Math.cos(v - u))) > .16 && Math.hypot(q[0] - x, q[1] - z) < 10 }; if (bend(i) || bend(i - 1)) continue
-          const yaw = Math.atan2(d[0], -d[1]) + (side < 0 && !rd.one ? Math.PI : 0) + (r() - .5) * .04
+          const yaw = Math.atan2(d[0], -d[1]) + (side < 0 && !rd.one ? Math.PI : 0) + (r() - .5) * .03
           const s = Math.sin(yaw), c = Math.cos(yaw), ok = [[2.4, .95], [2.4, -.95], [-2.4, .95], [-2.4, -.95], [0, 0]].every(([f, q]) => this.isRoad(x + s * f + c * q, z - c * f + s * q))
-          if (!ok || Math.abs(x) > M.half - 15 || Math.abs(z) > M.half - 15 || this.corner(x, z, 13.5) || zebra.has(x, z, 7) || taken.has(x, z, 4.9) || free0.some(q => Math.hypot(x - q[0] - Math.sin(q[2]) * 3, z - q[1] + Math.cos(q[2]) * 3) < 11 || Math.hypot(x - q[0] - Math.sin(q[2]) * 14, z - q[1] + Math.cos(q[2]) * 14) < 12) || Math.hypot(x + O.x - 46.6, z + O.z + 89.4) < 14) continue
+          if (!ok || Math.abs(x) > M.half - 15 || Math.abs(z) > M.half - 15 || this.corner(x, z, 13.5) || this.stopZones.some(q => Math.abs(q[0] - x) < 20 && Math.abs(q[1] - z) < 20 && Math.hypot(q[0] - x, q[1] - z) < q[2] + 3.2) || zebra.has(x, z, 7) || taken.has(x, z, 4.9) || free0.some(q => Math.hypot(x - q[0] - Math.sin(q[2]) * 3, z - q[1] + Math.cos(q[2]) * 3) < 11 || Math.hypot(x - q[0] - Math.sin(q[2]) * 14, z - q[1] + Math.cos(q[2]) * 14) < 12) || Math.hypot(x + O.x - 46.6, z + O.z + 89.4) < 14) continue
+          if (!rd.sett && !this.inLane(x, z, Math.atan2(d[0], -d[1]), 5, 1.7)) { const e = side * -1.05, c = paid ? 'sky' : 'white'; this.floor.box(c, x - d[1] * e, z + d[0] * e, d, 5.62, .12, .013); for (const f of [-2.8, 2.8]) this.floor.box(c, x + d[0] * f, z + d[1] * f, d, .12, 2.1, .0125) }
+          if (empty) continue
           const u = r(); if (u < .035) { for (let k = 0; k < 2 + (r() * 2 | 0); k++) { const f = k * 1.85 - 1.8, e = side * .25; this.bins.push({ x: x + s * f - d[1] * e, z: z - c * f + d[0] * e, yaw }) } push({ x, z, yaw, kind: 'compact', c: -1 }); continue }
           if (u < .08) { for (let k = 0; k < 4; k++) this.bikes.push({ x: x + s * (k * 1.05 - 1.6) - d[1] * side * .1, z: z - c * (k * 1.05 - 1.6) + d[0] * side * .1, yaw: yaw + Math.PI / 2 * side + (r() - .5) * .25 }); push({ x, z, yaw, kind: 'compact', c: -1 }); continue }
           push({ x, z, yaw, kind: anyCar(r()), c: r() * PAINTS.length | 0 }) } acc -= L } } }
@@ -212,21 +186,21 @@ export class Builder extends Streets {
     for (let k = 0; k < 3; k++) make(false, broad[k], 32 + k * 5); for (let k = 0; k < 2; k++) make(true, pines[k], 31 + k * 7)
   }
   private yard() {
-    const Y = YARD.x, tar = mat('yard'), white = mat('white'), v: number[] = [], b: number[] = []
+    const Y = YARD.x, tar = mat('yard'), white = mat('white'), f0 = new Floor()
     const fl = new THREE.PlaneGeometry(130, 72).rotateX(-Math.PI / 2).translate(Y, 0, 0); const uv = fl.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 130, uv.getY(i) * 72); const f = new THREE.Mesh(fl, tar); f.receiveShadow = true; this.group.add(f)
     const gr = new THREE.Mesh(new THREE.PlaneGeometry(3600, 3600).rotateX(-Math.PI / 2).translate(Y, -.05, 0), mat('yardgrass')); this.group.add(gr)
     for (const [x, z, w, d] of [[0, -36, 130, .3], [0, 36, 130, .3], [-65, 0, .3, 72], [65, 0, .3, 72]]) { const m = new THREE.Mesh(box(w, 1.1, d, Y + x, .55, z), white); m.castShadow = true; this.group.add(m); this.addBox(Y + x, z, 0, w, d) }
-    for (let i = -4; i <= 5; i++) this.decal(v, Y - 10 + i * 2.5, -25, [0, 1], 5, .12)
-    this.decal(v, Y - 14, 25.75, [1, 0], 24, .1); const kb = new THREE.Mesh(box(40, .13, 1.6, Y - 14, .065, 28.9), white); this.group.add(kb); this.addBox(Y - 14, 29.4, 0, 40, .8)
-    for (const t of Object.values(TARGETS)) { const d: P2 = [Math.sin(t.yaw), -Math.cos(t.yaw)], s: P2 = [-d[1], d[0]]; for (const q of [-1, 1]) { this.decal(b, t.x + s[0] * q * t.w / 2, t.z + s[1] * q * t.w / 2, d, t.len, .1, .02); this.decal(b, t.x + d[0] * q * t.len / 2, t.z + d[1] * q * t.len / 2, d, .1, t.w, .02) } }
+    for (let i = -4; i <= 5; i++) f0.box('white', Y - 10 + i * 2.5, -25, [0, 1], 5, .12)
+    f0.box('white', Y - 14, 25.75, [1, 0], 24, .1); const kb = new THREE.Mesh(box(40, .13, 1.6, Y - 14, .065, 28.9), white); this.group.add(kb); this.addBox(Y - 14, 29.4, 0, 40, .8)
+    for (const t of Object.values(TARGETS)) { const d: P2 = [Math.sin(t.yaw), -Math.cos(t.yaw)], s: P2 = [-d[1], d[0]]; for (const q of [-1, 1]) { f0.box('blue', t.x + s[0] * q * t.w / 2, t.z + s[1] * q * t.w / 2, d, t.len, .1, .02); f0.box('blue', t.x + d[0] * q * t.len / 2, t.z + d[1] * q * t.len / 2, d, .1, t.w, .02) } }
     for (const [k, t] of [...Object.entries(TARGETS), ['spot', { x: 0, z: 0 }] as const]) { const m = new THREE.Mesh(new THREE.ConeGeometry(.45, 1.1, 4).rotateX(Math.PI).translate(t.x, 3, t.z), mat('marker')); m.visible = false; this.markers[k] = m; this.group.add(m) }
     // ramp built from the same height function the tyres use
     const n = 60, w: number[] = [], u: number[] = []; for (let i = 0; i < n; i++) { const z0 = 24.5 - i * 53 / n, z1 = 24.5 - (i + 1) * 53 / n, h0 = rampHeight(40, z0) + .01, h1 = rampHeight(40, z1) + .01, L = Y + 36, R = Y + 44; w.push(L, h0, z0, R, h0, z0, R, h1, z1, L, h0, z0, R, h1, z1, L, h1, z1); u.push(0, z0, 8, z0, 8, z1, 0, z0, 8, z1, 0, z1); for (const X of [L, R]) { w.push(X, 0, z0, X, 0, z1, X, h1, z1, X, 0, z0, X, h1, z1, X, h0, z0); u.push(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) } }
     const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(w, 3)); rg.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); rg.computeVertexNormals(); const rm = new THREE.Mesh(rg, tar); rm.castShadow = rm.receiveShadow = true; this.group.add(rm)
     for (const x of [36.1, 43.9]) { this.addSeg(Y + x, 21, Y + x, -26); for (let z = 20; z > -26; z -= 3) this.group.add(new THREE.Mesh(box(.08, .8, .08, Y + x, rampHeight(40, z) + .4, z), white)); for (const [z0, z1] of [[21, 2], [2, -6], [-6, -26]]) { const h0 = rampHeight(40, z0) + .8, h1 = rampHeight(40, z1) + .8, L = Math.hypot(z1 - z0, h1 - h0); this.group.add(new THREE.Mesh(box(.07, .1, L, Y + x, (h0 + h1) / 2, (z0 + z1) / 2, Math.atan2(h1 - h0, z0 - z1)), white)) } }
-    this.decal(v, Y + 40, 12, [0, 1], .4, 6, rampHeight(40, 12) + .03)
+    f0.box('white', Y + 40, 12, [0, 1], .4, 6, rampHeight(40, 12) + .03)
     const cone = merge([new THREE.ConeGeometry(.17, .6, 14).translate(0, .32, 0), box(.42, .04, .42, 0, .02, 0)]), cm = mat('cone'); for (let i = 0; i < 7; i++) { const c = new THREE.Mesh(cone, cm); c.position.set(Y - 38 + i * 9, 0, 2); c.castShadow = true; this.group.add(c); this.addBox(Y - 38 + i * 9, 2, 0, .3, .3) }
-    this.paintMesh(v); this.paintMesh(b, 0x38a3ff)
+    for (const [c, v] of Object.entries(f0.lists)) this.paintMesh(v, c)
   }
 }
 const within = (x: number, z: number, l: P2[]) => { let c = false; for (let i = 0, j = l.length - 1; i < l.length; j = i++) if (l[i][1] > z !== l[j][1] > z && x < (l[j][0] - l[i][0]) * (z - l[i][1]) / (l[j][1] - l[i][1]) + l[i][0]) c = !c; return c }

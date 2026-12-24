@@ -1,0 +1,6 @@
+// Do the other drivers keep the signs? await legal(2): minutes. Counts banned turns, driving in bus lanes, and how many use the left lane for a left turn. Also checks that nothing stands on the road.
+window.legal = async (minutes = 2) => {
+  const { car, world, traffic, people } = sim, bans = new Set(world.map.bans.map(b => b.join('>'))), o = { bans: bans.size, edgesNo: [...world.adj.values()].flat().filter(e => e.no).length, turns: 0, banned: 0, bus: 0, left: 0, leftLane: 0, leftWide: 0 }, was = new Map(), wide = e => e.road.one ? e.road.lanes > 1 && e.road.kind !== 'residential' : e.road.lanes > 3
+  for (let i = 0; i < minutes * 1800; i++) { world.update(1 / 30); traffic.update(1 / 30, car, world.dyn); people.update(1 / 30, car, traffic.cars)
+    for (const c of traffic.cars) { if (!c.on) { was.delete(c); continue } const p = was.get(c), e = c.path[0]; if (p && e && p.e !== e && p.e.to === c.at) { o.turns++; if (bans.has([p.e.road.id, c.at, e.road.id].join('>'))) o.banned++; if (p.e.dir[0] * e.dir[1] - p.e.dir[1] * e.dir[0] < -.5) { o.left++; if (wide(p.e)) { o.leftWide++; if (p.off < 2) o.leftLane++ } } } if (e && e.road.bits & 1 && e.road.one && e.road.lanes > 1 && c.off > (e.road.lanes / 2 - 1) * 3.3 + 1) o.bus++; was.set(c, { e, off: c.off }) } if (i % 900 === 899) await new Promise(r => setTimeout(r)) }
+  return JSON.stringify(o) }
