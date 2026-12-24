@@ -4,6 +4,8 @@ Manual driving practice in the browser, on the real streets of Rome, everywhere 
 - **Open:** double-click `Start.command`, or run `npm run dev` and go to http://127.0.0.1:5199
 - **Driving lesson:** about 10 minutes with a speaking instructor: directions, pull over, emergency stop, final parking, report
 - **Mock driving test:** directions only; one serious mistake fails it
+- **Drive to a destination:** the first card in the menu, key M or a click on the phone opens a map of Rome. `src/atlas.ts` searches streets, house numbers and places and works out the way, `src/maps.ts` draws the map, `src/review.ts` watches the drive and gives the marks. Data: `public/roma/net.bin` and `places.bin`, rebuilt with `tools/rome/net.mjs` and `tools/rome/places.mjs`. Test in the page: `tests/trip.js`, `trips.js` (robot drives whole trips), `why.js` (explains every fine)
+- **Landing page:** `public/patente/`, plain HTML, not kept offline. Add `?da=name` to a link to count visits by source. `api/join.js` is the launch email list: closed until the database is connected and `CONTACT_NAME` and `CONTACT_EMAIL` are set in Vercel. Read it with `npm run list`, remove a person with `npm run list -- --remove address`
 - **Music:** turn the key, press the radio, turn the right knob to change station. Add your own songs in the menu; they stay in this browser
 - **Level:** players only get Real (you work the clutch and gears). Easy and Medium still exist in the code for tests. Button lists live in `src/guide.ts`, the lent foot in `src/assist.ts`
 - **Controller test:** load `tests/pad.js` in the page in dev mode, then `await padTest()`
@@ -34,6 +36,7 @@ Manual driving practice in the browser, on the real streets of Rome, everywhere 
 - Radio: live public streams of the stations; check each station's terms before selling
 
 ## Limits
+- The publish copy is about 97 MB; the free Vercel plan stops at 100 MB. Make files smaller before adding big ones
 - Motorways, trunk roads and tunnels are left out; streets that cross over other streets on a bridge are drawn at ground level (about 200 places); river bridges are real
 - Fines and points in `law.ts` come from public summaries of the Codice della Strada, not the official text. An unconfirmed amount is shown as unconfirmed
 - Heights are estimates: shadow lengths calibrated on the 25 buildings whose floors the map knows; houses without a clean shadow take their neighbours' height
