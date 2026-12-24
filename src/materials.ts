@@ -1,12 +1,13 @@
 import * as THREE from 'three'
 import { leaves, canvas, rng } from './textures.ts'
+import { START } from './quality.ts'
 import { signSheet, oneSign, paintSheet } from './signs.ts'
 import { cobbles, blend, landcover, facade, leafy, worn } from './scenery.ts'
 // Every surface of the city by name. The builder (a background worker without a screen) only uses the names; the game makes the real thing once and keeps it.
 type M = THREE.Material; const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o)
 const HERE = typeof document !== 'undefined', made = new Map<string, M>(); let tl: THREE.TextureLoader | null = null; const pics = new Map<string, THREE.Texture>()
 /** Photographed surface (Poly Haven, CC0). size = metres per repeat. */
-const photo = (name: string, size: number, o: THREE.MeshStandardMaterialParameters = {}) => { const t = (k: string, srgb = false) => { const id = `${name}_${k}`, b = pics.get(id) || (tl ||= new THREE.TextureLoader()).load(`./tex/${id}.jpg`, q => { for (const c of clones.get(id) || []) { c.image = q.image; c.needsUpdate = true } }), x = pics.has(id) ? b.clone() : b; if (x !== b && b.image) x.needsUpdate = true; if (!pics.has(id)) pics.set(id, b); else { const l = clones.get(id) || []; l.push(x); clones.set(id, l) } x.wrapS = x.wrapT = THREE.RepeatWrapping; x.repeat.setScalar(1 / size); x.anisotropy = 8; if (srgb) x.colorSpace = THREE.SRGBColorSpace; return x }; return std({ map: t('d', true), normalMap: t('n'), roughnessMap: t('r'), roughness: 1, ...o }) }
+const photo = (name: string, size: number, o: THREE.MeshStandardMaterialParameters = {}) => { const t = (k: string, srgb = false) => { const id = `${name}_${k}`, b = pics.get(id) || (tl ||= new THREE.TextureLoader()).load(`./tex/${id}.jpg`, q => { for (const c of clones.get(id) || []) { c.image = q.image; c.needsUpdate = true } }), x = pics.has(id) ? b.clone() : b; if (x !== b && b.image) x.needsUpdate = true; if (!pics.has(id)) pics.set(id, b); else { const l = clones.get(id) || []; l.push(x); clones.set(id, l) } x.wrapS = x.wrapT = THREE.RepeatWrapping; x.repeat.setScalar(1 / size); x.anisotropy = 8; if (srgb) x.colorSpace = THREE.SRGBColorSpace; return x }; return START.tier === 'low' || START.tier === 'min' ? std({ map: t('d', true), roughness: 1, ...o }) : std({ map: t('d', true), normalMap: t('n'), roughnessMap: t('r'), roughness: 1, ...o }) }
 const clones = new Map<string, THREE.Texture[]>()
 /** The ground texture is different in every area: which green, earth or paving lies where */
 export const COVER = { cov: { value: null as THREE.Texture | null }, off: { value: new THREE.Vector2() } }

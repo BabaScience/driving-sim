@@ -1,6 +1,6 @@
 // What players tell us (the "Segnala" button). POST keeps one report; GET ?days=30 reads them, only with the owner's key (npm run reports). Nobody else can see them. Kept for 180 days, without names or addresses.
 import { db, redis, say, allowed } from './log.js'
-const DAYS = 180, MOST = 2000, SIZE = 4000, MOOD = ['like', 'bug', 'dislike'], KEYS = ['lesson', 'task', 'place', 'car', 'street', 'level', 'os', 'v', 'pad', 'night', 'rain', 'fps', 'x', 'z', 'yaw', 'from']
+const DAYS = 180, MOST = 2000, SIZE = 4000, MOOD = ['like', 'bug', 'dislike'], KEYS = ['lesson', 'task', 'place', 'car', 'street', 'level', 'os', 'v', 'pad', 'night', 'rain', 'fps', 'gfx', 'gpu', 'x', 'z', 'yaw', 'from']
 const fact = v => typeof v === 'string' ? v.slice(0, 120) : typeof v === 'number' && Number.isFinite(v) || typeof v === 'boolean' ? v : null, day = i => 'reports:' + new Date(Date.now() - i * 864e5).toISOString().slice(0, 10)
 /** Keeps only what a report is meant to hold; null when it is something else */
 export function report(text) {

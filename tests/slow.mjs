@@ -1,0 +1,19 @@
+// Plays the game in a second Chrome that is held back like an office laptop: node tests/slow.mjs URL [cpu slowdown] [Mbit/s] [metal|swiftshader|none] [quality]
+import { spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'
+const [url, cpu = 5, net = 40, gl = 'metal', q = ''] = process.argv.slice(2), port = 9300 + Math.floor(Math.random() * 500), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slow-')), nap = ms => new Promise(r => setTimeout(r, ms))
+const P = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, ...(gl === 'none' ? ['--disable-gpu'] : [`--use-angle=${gl}`]), '--enable-unsafe-swiftshader', '--mute-audio', '--no-first-run', '--window-size=1536,816', 'about:blank'], { stdio: 'ignore' })
+const out = { cpu: +cpu, net: +net, gl, q }
+try {
+  let t; for (let i = 0; i < 60 && !t; i++) { await nap(200); t = await fetch(`http://127.0.0.1:${port}/json`).then(r => r.json()).then(l => l.find(p => p.type === 'page')).catch(() => null) }
+  const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r); let n = 0; const wait = new Map(), errs = []; let bytes = 0
+  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id) wait.get(m.id)?.(m); else if (m.method === 'Network.loadingFinished') bytes += m.params.encodedDataLength; else if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description?.slice(0, 200)) }
+  const send = (method, params = {}) => new Promise(r => { wait.set(++n, r); ws.send(JSON.stringify({ id: n, method, params })) }), js = async e => { const r = await send('Runtime.evaluate', { expression: `(async()=>{${e}})()`, awaitPromise: true, returnByValue: true }); return r.result?.result?.value ?? r.result?.exceptionDetails?.exception?.description }
+  await send('Network.enable'); await send('Runtime.enable'); await send('Page.enable'); await send('Emulation.setDeviceMetricsOverride', { width: 1536, height: 730, deviceScaleFactor: 1.25, mobile: false }); await send('Emulation.setCPUThrottlingRate', { rate: +cpu }); await send('Network.emulateNetworkConditions', { offline: false, latency: 25, downloadThroughput: net * 125000, uploadThroughput: 1e6 })
+  if (q) await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('panda', JSON.stringify({ gfx: '${q}' }))` })
+  const t0 = Date.now(); await send('Page.navigate', { url }); while (Date.now() - t0 < 150000 && await js(`return document.body?.classList.contains('ready')`) !== true) await nap(250); out.ready = +((Date.now() - t0) / 1000).toFixed(1); out.MB = +(bytes / 1e6).toFixed(1)
+  const count = s => js(`let n=0,w=0,l=performance.now(),a=l;await new Promise(r=>{const f=t=>{const k=performance.now();w=Math.max(w,k-l);l=k;n++;k-a<${s * 1000}?requestAnimationFrame(f):r()};requestAnimationFrame(f)});return [+(n*1000/(performance.now()-a)).toFixed(1),Math.round(w)]`)
+  out.menu = await count(5); await js(`document.querySelector('#goRep')?.click()`); await nap(500); out.form = await count(4); await js(`document.querySelector('#pRep .close')?.click()`)
+  await js(`[...document.querySelectorAll('#lessons button, #lessons *')].find(b=>/Guida libera/.test(b.textContent)&&b.click&&b.tagName==='BUTTON')?.click()`); await nap(6000); out.drive = await count(8); await nap(9000); out.later = await count(8)
+  out.mode = await js(`return document.body.className`); const s = await send('Page.captureScreenshot', { format: 'jpeg', quality: 80 }); fs.writeFileSync(process.env.SHOT || path.join(os.tmpdir(), 'slow.jpg'), Buffer.from(s.result.data, 'base64')); out.errs = errs
+} catch (e) { out.error = String(e) } finally { P.kill(); await nap(500); fs.rmSync(dir, { recursive: true, force: true }) }
+console.log(JSON.stringify(out))
