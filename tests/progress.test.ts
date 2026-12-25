@@ -1,0 +1,5 @@
+import { test } from 'node:test'; import assert from 'node:assert/strict'; import { Progress, read } from '../src/progress.ts'
+const mem = (o: Record<string, string> = {}) => ({ getItem: (k: string) => o[k] ?? null, setItem: (k: string, v: string) => { o[k] = v } })
+test('results are kept and the better one stays', () => { const m = mem(), p = new Progress(m); p.done('pettine', 2, 60); p.done('pettine', 1, 20); const q = new Progress(m); assert.equal(q.d.ex.pettine.s, 2); assert.equal(q.d.ex.pettine.n, 2); assert.equal(q.passed('park'), 1); assert.notEqual(q.next('park', 'pettine').id, 'pettine') })
+test('a broken or foreign file is refused', () => { assert.deepEqual(read('{"ex":{"nope":{"s":9}},"left":{"x":"a"}}').ex, {}); assert.equal(read('{{').km, 0); assert.equal(new Progress(mem()).import('[]'), false) })
+test('a file from another computer adds to what is here', () => { const a = new Progress(mem()), b = new Progress(mem()); a.done('salita', 3, 9); b.done('salita', 1, 9); b.done('coda', 2, 9); assert.ok(b.import(a.export())); assert.equal(b.d.ex.salita.s, 3); assert.equal(b.d.ex.coda.s, 2) })

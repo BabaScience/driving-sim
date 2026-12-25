@@ -8,7 +8,7 @@ async function store() {
   await Promise.all([0, 1, 2, 3].map(async () => { for (let p; (p = todo.shift());) await one(p) }))
 }
 self.addEventListener('install', e => e.waitUntil(store()))
-self.addEventListener('activate', e => e.waitUntil((async () => { const c = await caches.open(NAME), good = new Set(Object.keys(FILES).map(key)); for (const r of await c.keys()) if (!good.has(r.url)) await c.delete(r); const m = await caches.open(MAP); for (const r of await m.keys()) if (!r.url.endsWith('?h=' + ROMA)) await m.delete(r) })()))
+self.addEventListener('activate', e => e.waitUntil((async () => { const c = await caches.open(NAME), good = new Set(Object.keys(FILES).map(key)); for (const r of await c.keys()) if (!good.has(r.url)) await c.delete(r); const m = await caches.open(MAP); for (const r of await m.keys()) if (!r.url.endsWith('?h=' + ROMA)) await m.delete(r); await self.clients.claim() })()))
 self.addEventListener('message', e => { if (e.data === 'now') self.skipWaiting() })
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url), base = new URL(self.registration.scope).pathname; if (e.request.method !== 'GET' || u.origin !== location.origin || !u.pathname.startsWith(base)) return

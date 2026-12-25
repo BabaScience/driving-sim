@@ -15,3 +15,5 @@ test('a screen capped at 30 keeps its good picture', () => { const t = run(new T
 test('a fast computer is left alone', () => { const t = run(new Tuner('high'), () => 60, 60); assert.equal(t.tier, 'high') })
 test('without a graphics card the picture only gets less sharp', () => { const t = run(new Tuner('min'), () => 9, 120); assert.equal(t.tier, 'min'); assert.equal(t.scale, SCALES.length - 1); assert.ok(!t.poor); const u = run(new Tuner('min'), () => 30, 60); assert.equal(u.scale, 0) })
 test('a card too weak for the light picture asks for the smallest one', () => { const t = run(new Tuner('low'), () => 9, 120); assert.ok(t.poor) })
+test('a strong card never leaves the high level', () => { const t = new Tuner('high', 0, true); for (let i = 0; i < 4000; i++) t.frame(60 - (t.scale * 12)); assert.equal(t.tier, 'high'); assert.ok(t.scale <= 2) })
+test('loading pauses are not blamed on the card', () => { const t = new Tuner('high'); for (let i = 0; i < 3000; i++) { t.skip(); t.frame(80) } assert.equal(t.tier, 'high') })
