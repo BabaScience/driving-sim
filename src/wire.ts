@@ -24,7 +24,7 @@ export function pack(group: THREE.Group, pairs: [THREE.InstancedMesh, THREE.Inst
   return { data: { geos, mats, objs, pairs: Uint32Array.from(pairs.flatMap(p => [oi.get(p[0])!, oi.get(p[1])!])), small: Uint32Array.from(small.map(s => oi.get(s)!)) }, move: [...move] }
 }
 /** Shapes that are sent only once are kept even if the area they came with is no longer needed */
-export function adopt(P: Packed) { for (const q of P.geos) if (q.key && q.at && !kept.has(q.key)) kept.set(q.key, shape(q)) }
+export function adopt(P: Packed) { for (const q of P.geos) if (q?.key && q.at && !kept.has(q.key)) kept.set(q.key, shape(q)) }
 /** The same bytes read as half floats; browsers without them get normal floats */
 const F16 = (globalThis as unknown as { Float16Array?: new (b: ArrayBufferLike, o: number, n: number) => Float32Array }).Float16Array, half = (a: Uint16Array) => F16 ? new F16(a.buffer, a.byteOffset, a.length) : Float32Array.from(a, THREE.DataUtils.fromHalfFloat)
 const shape = (q: Geo) => { const g = new THREE.BufferGeometry(), b = q.bs!; for (const [n, [a, z, norm]] of Object.entries(q.at!)) g.setAttribute(n, a instanceof Uint16Array ? new THREE.BufferAttribute(half(a), z) : new THREE.BufferAttribute(a, z, norm)); g.setIndex(new THREE.BufferAttribute(q.ix!, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(b[0], b[1], b[2]), b[3]); if (q.key) g.userData.key = q.key; return g }
