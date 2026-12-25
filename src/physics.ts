@@ -23,7 +23,7 @@ export class Car {
   gear = 0; engineOn = false; ignition = false; cranking = false; we = 0
   w = [0, 0, 0, 0]; dx = [0, 0, 0, 0]; dy = [0, 0, 0, 0]; load = [2500, 2500, 2500, 2500]; comp = [0, 0, 0, 0]; slip = [0, 0, 0, 0]
   c: Controls = { throttle: 0, brake: 0, clutch: 0, handbrake: 1, steer: 0 }
-  accF = 0; accR = 0; stalled = false; impact = 0; kerb = 0; clutchSlip = 0; clutchTorque = 0; abs = false; fuel = 0.72; temp = 0.12; /** how far the turbo has spun up */ boost = 0; odo = 48213.4; bias = 0
+  /** where the body last touched something */ touch: [number, number] = [0, 0]; accF = 0; accR = 0; stalled = false; impact = 0; kerb = 0; clutchSlip = 0; clutchTorque = 0; abs = false; fuel = 0.72; temp = 0.12; /** how far the turbo has spun up */ boost = 0; odo = 48213.4; bias = 0
   guard = false // the lent left foot: opens the clutch in time so the engine cannot stall
   private absT = 0
   ground: Ground; contacts: Contacts
@@ -151,7 +151,7 @@ export class Car {
       const vn = vf * nf + vr * nr; if (vn >= 0) continue
       const arm = cf * nr - cr * nf, j = -(1.12) * vn / (1 / S.mass + arm * arm / S.izz)
       this.vx += nx * j / S.mass; this.vz += nz * j / S.mass; this.wy += arm * j / S.izz
-      this.impact = Math.max(this.impact, -vn)
+      if (-vn > this.impact) this.touch = [this.x + s * cf + c * cr, this.z - c * cf + s * cr]; this.impact = Math.max(this.impact, -vn)
     }
   }
 }

@@ -6,6 +6,7 @@ import { CAR_PARTS, KINDS, type CarPart, type Kind } from './cars.ts'
 import type { Car, Seg } from './physics.ts'
 import type { People } from './people.ts'
 import { WAY } from './streets.ts'
+import type { Shown } from './recorder.ts'
 type E = ReturnType<World['adj']['get']> extends (infer T)[] | undefined ? T : never
 export interface Other { kind: Kind; len: number; w: number; paint: number; at: number; path: E[]; s: number; v: number; off: number; x: number; z: number; yaw: number; wait: number; brake: boolean; on: boolean; blink: -1 | 0 | 1; rule: Rule | null; ruleT: number; done: Rule | null; mine: number; honk: number; give: number; squeeze: number; roll: number; steer: number; hold: number; /** the junction it is waiting at */ held: number; /** seconds it has waited for someone crossing its path */ jam: number; /** seconds standing still for any reason but a red light */ stay: number; ways: { node: number; way: Way }[]; /** the piece of street at whose end it turns left, when it has moved to the left lane for that */ tl: E | null; from: { e: E; off: number } | null }
 const N = 24, NEAR = 48
@@ -51,6 +52,12 @@ export class Traffic {
     if (this.lead && (!this.lead.on || this.lead.jam <= 0)) this.lead = null; if (!this.lead) for (const { c } of L) if (c.jam > 7 && room.has(c) && (!this.lead || c.stay > (this.lead as Other).stay)) this.lead = c; if (this.lead) { room.delete(this.lead); this.clear.add(this.lead) }
     return room
   }
+  /** What stands near a place now, for the replay */
+  seen(x: number, z: number, dx: number, dz: number): Shown[] { return this.cars.filter(c => c.on && Math.hypot(c.x - x, c.z - z) < 75).map(c => ({ k: c.kind, x: c.x + dx, z: c.z + dz, yaw: c.yaw, r: c.roll, s: c.steer, c: c.paint, b: (c.brake ? 1 : 0) + (c.blink < 0 ? 2 : c.blink > 0 ? 4 : 0) })) }
+  /** Draws remembered cars in place of the ones driving now. b: 1 brakes, 2 left, 4 right, 8 reversing */
+  pose(l: (Shown & { M?: THREE.Matrix4 })[], at: number[]) { const w = this.w, col = new THREE.Color(), A = new THREE.Matrix4(), flash = performance.now() / 1000 % .72 < .38 ? 9 : 0; for (const k of KINDS) for (const q of this.im[k]) for (const p of CAR_PARTS) q[p].count = 0
+    for (const c of l) { const M = c.M || w.stand(c.x, c.z, c.yaw, A), im = this.im[c.k as Kind][c.M || Math.hypot(c.x - at[0], c.z - at[1]) < NEAR ? 0 : 1], i = im.body.count; if (i >= N) continue; for (const p of CAR_PARTS) im[p].setMatrixAt(im[p].count++, M); im.body.setColorAt(i, col.set(c.c)); (im.body.geometry.attributes.aMove as THREE.InstancedBufferAttribute).setXY(i, c.r, c.s); (im.lens.geometry.attributes.aOn as THREE.InstancedBufferAttribute).setXYZW(i, .3 + w.night * 5 + (c.b & 8 ? .6 : 0), (c.b & 1 ? 6 : .1) + w.night * 2, c.b & 2 ? flash : 0, c.b & 4 ? flash : 0) } this.flush() }
+  private flush() { for (const k of KINDS) for (const l of this.im[k]) for (const p of CAR_PARTS) { const m = l[p], g = m.geometry.attributes; if (m.visible = m.count > 0) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (g.aMove) g.aMove.needsUpdate = true; if (g.aOn) g.aOn.needsUpdate = true } } }
   update(dt: number, me: Car, dyn: Seg[]) {
     const w = this.w; this.t += dt; dyn.length = 0
     while (this.cars.length < this.count) { const i = this.cars.length, kind = w.anyCar((i * .618 + .1) % 1); this.cars.push({ kind, len: w.shapes[kind].len, w: w.shapes[kind].w, paint: PAINTS[i * 7 % PAINTS.length], at: 0, path: [], s: 0, v: 0, off: 0, x: 0, z: 0, yaw: 0, wait: 0, brake: false, on: false, blink: 0, rule: null, ruleT: 0, done: null, mine: 0, honk: 0, give: 0, squeeze: 0, roll: 0, steer: 0, hold: 0, held: 0, jam: 0, stay: 0, ways: [], tl: null, from: null }) } this.cars.length = this.count
@@ -93,6 +100,6 @@ export class Traffic {
       im.body.setColorAt(i, col.set(c.paint)); (im.body.geometry.attributes.aMove as THREE.InstancedBufferAttribute).setXY(i, c.roll, c.steer); (im.lens.geometry.attributes.aOn as THREE.InstancedBufferAttribute).setXYZW(i, .3 + w.night * 5, (c.brake ? 6 : .1) + w.night * 2, c.blink < 0 ? lit : 0, c.blink > 0 ? lit : 0)
       if (Math.hypot(c.x - me.x, c.z - me.z) < 10) w.addBox(c.x, c.z, c.yaw, c.w, c.len, dyn)
     }
-    for (const k of KINDS) for (const l of this.im[k]) for (const p of CAR_PARTS) { const m = l[p], g = m.geometry.attributes; if (m.visible = m.count > 0) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (g.aMove) g.aMove.needsUpdate = true; if (g.aOn) g.aOn.needsUpdate = true } }
+    this.flush()
   }
 }

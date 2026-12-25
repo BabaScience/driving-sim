@@ -4,6 +4,7 @@ import type { Car } from './physics.ts'
 import { SPEC } from './garage.ts'
 import { loadCrowd, type Kind } from './crowd.ts'
 import type { Zebra, Walk } from './plan.ts'
+import type { Shown } from './recorder.ts'
 type P2 = [number, number]
 interface Walker { x: number; z: number; yaw: number; v: number; ph: number; road: number; s: number; way: 1 | -1; side: 1 | -1; off: number; mode: 'walk' | 'wait' | 'cross' | 'off'; z0: Zebra | null; t: number; rest: number; h: number; hit: number; kind: number; tint: number[]; mix: number; idle: number }
 const N = 34, NEAR = 26, TINT = [[1, 1, 1], [.62, .66, .78], [1.12, .95, .82], [.8, .9, .74], [.55, .53, .55], [1.1, 1.02, .98], [.95, .72, .68], [.72, .84, 1.02]]
@@ -19,6 +20,12 @@ export class People {
   /** How far from the road centre this pavement is walkable, or 0 */
   private pave(r: number, s: number, side: number, want: number) { const { p, d } = this.at(r, s), w = this.w, free = (o: number) => { const x = p[0] - d[1] * o * side, z = p[1] + d[0] * o * side; return !w.isRoad(x, z) && !w.isBuilding(x, z) && Math.abs(x) < 865 && Math.abs(z) < 865 }; if (free(want) && free(want - .3) && free(want + .3)) return want; const h = this.roads[r].w / 2; for (let o = h + .5; o < h + 5; o += .3) if (free(o) && free(o + .35) && free(o - .3)) return o + .05; return 0 }
   private spawn(q: Walker, px: number, pz: number, min: number) { const by = this.roads.map((_, i) => i).filter(i => this.roads[i].pts.some(p => Math.hypot(p[0] - px, p[1] - pz) < 210)); if (!by.length) { q.mode = 'off'; return } for (let k = 0; k < 30; k++) { const r = by[Math.random() * by.length | 0], R = this.roads[r], s = R.z.length && Math.random() < .7 ? R.z[Math.random() * R.z.length | 0].s + (Math.random() - .5) * 30 : Math.random() * R.len; if (s < 2 || s > R.len - 2) continue; const { p, d } = this.at(r, s), dd = Math.hypot(p[0] - px, p[1] - pz); if (dd < min || dd > 170) continue; const side = Math.random() < .5 ? 1 : -1, o = this.pave(r, s, side, R.w / 2 + 1.3); if (!o) continue; Object.assign(q, { road: r, s, side, off: o, way: Math.random() < .5 ? 1 : -1, mode: 'walk', x: p[0] - d[1] * o * side, z: p[1] + d[0] * o * side, rest: 3 }); return } q.mode = 'off' }
+  /** Who is near a place now, for the replay */
+  seen(x: number, z: number, dx: number, dz: number): Shown[] { return this.list.filter(q => q.mode !== 'off' && Math.hypot(q.x - x, q.z - z) < 45).map(q => ({ k: q.kind, x: q.x + dx, z: q.z + dz, yaw: q.yaw, r: q.ph, s: q.idle, c: 0, b: 0, m: q.mix, tint: q.tint, h: q.h })) }
+  /** Draws remembered people in place of the ones walking now */
+  pose(l: Shown[], at: number[]) { const C = this.crowd, B = new THREE.Matrix4(), V = new THREE.Vector3(); for (const k of C) for (const m of k.lods) m.count = 0
+    for (const q of l) { const K = C[q.k as number]; if (!K) continue; const im = K.lods[Math.hypot(q.x - at[0], q.z - at[1]) < NEAR ? 0 : 1], i = im.count++, t = q.tint!; B.makeRotationY(-q.yaw).scale(V.setScalar(q.h!)).setPosition(q.x, this.w.height(q.x, q.z), q.z); im.setMatrixAt(i, B); (im.geometry.attributes.aPose as THREE.InstancedBufferAttribute).setXYZW(i, q.r, q.s, q.m!, 0); (im.geometry.attributes.aTint as THREE.InstancedBufferAttribute).setXYZ(i, t[0], t[1], t[2]) }
+    for (const k of C) for (const m of k.lods) if (m.visible = m.count > 0) { m.instanceMatrix.needsUpdate = true; m.geometry.attributes.aPose.needsUpdate = true; m.geometry.attributes.aTint.needsUpdate = true } }
   /** Is somebody walking on the road near this point? */
   inWay(x: number, z: number, r: number) { return this.list.some(q => q.mode === 'cross' && Math.abs(q.x - x) < r && Math.abs(q.z - z) < r && this.w.isRoad(q.x, q.z)) }
   update(dt: number, me: Car, cars: { x: number; z: number; v: number; yaw: number; on: boolean }[]) {

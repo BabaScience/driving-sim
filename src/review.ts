@@ -10,7 +10,8 @@ const WEIGHT = { rules: .3, safe: .3, gears: .2, smooth: .12, eyes: .08 }
 export class Watch {
   slips: Slip[] = []; track: P2[] = []; dist = 0; time = 0; drive = 0; top = 0; stalls = 0; grinds = 0; hits = 0; crashes = 0; people = 0; harsh = 0; swerve = 0; ride = 0; coast = 0; scream = 0; struggle = 0; blind = 0; private look = 0; private wait: Record<string, number> = {}; private last: P2 | null = null; private gap = 0
   /** at: the place in the whole city */
-  private note(t: string, info: string, bad: boolean, at: P2, street: string) { const same = this.slips.slice(-4).find(s => s.t === t && Math.hypot(s.p[0] - at[0], s.p[1] - at[1]) < 25); if (same) same.n++; else this.slips.push({ t, info, bad, p: at, street, n: 1 }) }
+  onNote: (t: string, bad: boolean, street: string) => void = () => {}
+  private note(t: string, info: string, bad: boolean, at: P2, street: string) { this.onNote(t, bad, street); const same = this.slips.slice(-4).find(s => s.t === t && Math.hypot(s.p[0] - at[0], s.p[1] - at[1]) < 25); if (same) same.n++; else this.slips.push({ t, info, bad, p: at, street, n: 1 }) }
   private now(k: string, gap: number) { if (this.time - (this.wait[k] ?? -99) < gap) return false; this.wait[k] = this.time; return true }
   offence(id: LawId, at: P2, street: string) { const o = LAW[id]; this.note(o.name, `${o.pts ? `−${o.pts} ${o.pts === 1 ? 'punto' : 'punti'}, ` : ''}${o.art}`, o.grave, at, street) }
   pavement(at: P2, street: string) { this.hits += .5; this.note('Guida sul marciapiede', '', false, at, street) }

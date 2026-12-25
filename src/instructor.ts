@@ -48,7 +48,8 @@ export class Instructor {
   ready() { if (this.phase === 'prep') { this.phase = 'drive'; if (!this.exam && !this.trip) this.voice.say('Benissimo. Tieni la destra e segui la strada finché non ti dico altro.', 1) } }
   private once(id: string, gap: number, t: string, pr = 1) { if (this.t - (this.said.get(id) ?? -999) < gap) return false; this.said.set(id, this.t); this.voice.say(t, pr); return true }
   private keep(k: string, on: boolean, dt: number, s: number) { this.keepT[k] = on ? (this.keepT[k] || 0) + dt : 0; return this.keepT[k] > s }
-  small(t: string) { this.minor.set(t, (this.minor.get(t) || 0) + 1) }
+  onSmall: (t: string) => void = () => {}
+  small(t: string) { this.onSmall(t); this.minor.set(t, (this.minor.get(t) || 0) + 1) }
   /** A traffic offence was recorded */
   offence(id: LawId | 'pavement') {
     if (!this.active || this.trip) return; if (id === 'pavement') { this.small('Guida sul marciapiede'); this.voice.say('Sei sul marciapiede. Torna sulla strada, con calma.', 3); return }
