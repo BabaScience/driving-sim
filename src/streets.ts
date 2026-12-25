@@ -35,7 +35,7 @@ export const anyCar = (k: number): Kind => k < .27 ? 'milano' : k < .53 ? 'compa
 /** Everything the driving needs to know about the streets around the car. Positions are metres from the middle of the loaded area; the middle itself lies at `at`. */
 export class Streets {
   at: P2 = [0, 0]; map!: MapData; places!: Places; adj = new Map<number, Edge[]>(); pos = new Map<number, P2>(); rules: Rule[] = []; signals: Signal[] = []; priority!: Priority; wet = 0; dyn: Seg[] = []
-  arena: { height(x: number, z: number): number; segs: Seg[] } | null = null; parkedAt: P2[] = []; parkedCars: { x: number; z: number; yaw: number }[] = []
+  arena: { height(x: number, z: number): number; segs: Seg[]; dyn: Seg[] } | null = null; parkedAt: P2[] = []; parkedCars: { x: number; z: number; yaw: number }[] = []
   /** 16 squares, row by row: how much of every quarter metre is carriageway, and every half metre building */
   roadT: Uint8Array[] = []; houseT: Uint8Array[] = []; coverT: Uint8Array[] = []
   get lookup() { return this.cells } get bumps() { return this.dips }
@@ -58,7 +58,7 @@ export class Streets {
   protected key(x: number, z: number) { return (Math.floor(x / 8) + 1000) * 4096 + Math.floor(z / 8) + 1000 }
   addSeg(ax: number, az: number, bx: number, bz: number) { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 4), s = { ax, az, bx, bz }; let last = -1; for (let i = 0; i <= n; i++) { const k = this.key(ax + (bx - ax) * i / n, az + (bz - az) * i / n); if (k !== last) { const l = this.segs.get(k); l ? l.push(s) : this.segs.set(k, [s]); last = k } } }
   addBox(x: number, z: number, yaw: number, w: number, l: number, to?: Seg[]) { const s = Math.sin(yaw), c = Math.cos(yaw), q = [[-w / 2, l / 2], [w / 2, l / 2], [w / 2, -l / 2], [-w / 2, -l / 2]].map(([r, f]) => [x + s * f + c * r, z - c * f + s * r]); for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4]; to ? to.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1] }) : this.addSeg(a[0], a[1], b[0], b[1]) } }
-  contacts = (x: number, z: number) => { if (inArena(x)) return (this.arena?.segs || []).filter(s => { const dx = s.bx - s.ax, dz = s.bz - s.az, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(s.ax + dx * t - x, s.az + dz * t - z) < 6 }); const o: Seg[] = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = this.segs.get(this.key(x + i * 8, z + j * 8)); if (l) for (const s of l) if (!o.includes(s)) o.push(s) } for (const s of this.dyn) if (Math.hypot(s.ax - x, s.az - z) < 8) o.push(s); return o }
+  contacts = (x: number, z: number) => { if (inArena(x)) return [...(this.arena?.segs || []), ...(this.arena?.dyn || [])].filter(s => { const dx = s.bx - s.ax, dz = s.bz - s.az, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(s.ax + dx * t - x, s.az + dz * t - z) < 6 }); const o: Seg[] = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = this.segs.get(this.key(x + i * 8, z + j * 8)); if (l) for (const s of l) if (!o.includes(s)) o.push(s) } for (const s of this.dyn) if (Math.hypot(s.ax - x, s.az - z) < 8) o.push(s); return o }
   protected cellOf(x: number, z: number) { return (Math.floor(x / 40) + 400) * 1000 + Math.floor(z / 40) + 400 }
   /** Builds the street graph and the quick lookup from the list of roads */
   protected index() {

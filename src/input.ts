@@ -11,6 +11,8 @@ export const SETUP: [string, string][] = [['a0', 'Spingi la levetta SINISTRA ver
 /** Turns controller, keyboard and mouse into feet and hands. */
 export class Input {
   set: Settings; keys = new Set<string>(); pad: Gamepad | null = null; lookX = 0; lookY = 0; horn = false; start = false; behind = false; flash = false; raw = { steer: 0, throttle: 0, brake: 0, clutch: 0 }
+  /** Z, X, C held: a look left, behind, right */
+  get glance() { const k = this.keys; return k.has('KeyX') ? -2.75 : k.has('KeyZ') ? .95 : k.has('KeyC') ? -1.05 : 0 }
   private prev: boolean[] = []; private heldT: Record<number, number> = {}; private k = { throttle: 0, brake: 0, clutch: 0 }; onAction: (a: Action) => void = () => {}; onGear: (g: number) => void = () => {}
   constructor(set: Settings) { this.set = set
     addEventListener('keydown', e => { if (e.repeat || e.metaKey || e.ctrlKey || /INPUT|TEXTAREA/.test((e.target as HTMLElement).tagName) && e.code !== 'Escape') return; this.keys.add(e.code); const m: Record<string, Action> = { Space: 'handbrake', KeyQ: 'left', KeyE: 'right', Escape: 'menu', KeyC: 'recentre', KeyL: 'lights', KeyV: 'wipers', KeyB: 'belt', KeyG: 'guide', KeyX: 'flip', KeyJ: 'hazard', KeyM: 'map' }; if (m[e.code]) { this.onAction(m[e.code]); if (e.code === 'Space' || e.code === 'KeyM') e.preventDefault() } const d = /^Digit([0-6])$/.exec(e.code); if (d) this.onGear(+d[1]); if (e.code === 'KeyR') this.onGear(-1); if (e.code === 'KeyN') this.onGear(0) })
