@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { Beacons } from './beacons.ts'
 import { Priority } from './priority.ts'
 import { loadCars, type CarShape, type CarPart, type Kind } from './cars.ts'
 import { setTerrain, setFar, terrain, O } from './terrain.ts'
@@ -68,10 +69,11 @@ export class World extends Streets {
     Object.assign(this, { i: A.i, j: A.j, at: [A.i * TILE, A.j * TILE], houseT: A.houses, coverT: A.cover, map: L.map, places: L.places, adj: L.adj, pos: L.pos, cells: L.cells, dips: L.dips, rules: L.rules, signals: L.signals, parkedAt: L.parkedAt, parkedCars: L.parkedCars, zebras: L.zebras, walks: L.walks, corners: L.corners, circuit: L.circuit, time: A.time }); this.priority = Priority.from(L.at); for (const [k, l] of this.yardSegs) segs.set(k, l); this.segs = segs
     setTerrain(A.ground, O.x = A.i * TILE, O.z = A.j * TILE); setCover(A.cover, O.x, O.z, L.map.roads.filter(r => r.sett)); if (this.here) { this.group.remove(this.here.group); this.here.group.children = []; this.old.push(this.here) } this.here = s; this.group.add(s.group); this.lodT = 0; this.grass?.reset(); this.update(0); this.onMove(first ? 0 : dx, first ? 0 : dz)
   }
+  readonly beacons = new Beacons()
   private lodT = 0; /** far detail and how far the view goes: quality.ts */ k = 1; view = 1000
   detail(k: number, view: number) { this.k = k; this.view = view; this.lodT = 0 }
   /** Far blocks use simple shapes, small things disappear in the distance, and hidden blocks leave the scene */
-  lod(dt: number, x: number, z: number) { const pit = inArena(x); if (this.ground) this.ground.group.visible = pit; if (pit) { this.yard.group.visible = false; if (this.here) this.here.group.visible = false; if (this.grass) this.grass.mesh.visible = false; this.lodT = 0; return } if ((this.lodT -= dt) > 0 || !this.here) return; this.grass!.mesh.visible = true; this.lodT = .5; this.grass?.update(x, z); const K = this.k, N = Math.max(.45, K), E = Math.max(START.tier === 'min' ? .26 : .33, K) /* real windows end where painted ones begin */, V = Math.min(1000, this.view + (START.tier === 'min' ? 55 : 90))
+  lod(dt: number, x: number, z: number) { const pit = inArena(x); if (this.ground) this.ground.group.visible = pit; this.beacons.points.visible = !pit; if (pit) { this.yard.group.visible = false; if (this.here) this.here.group.visible = false; if (this.grass) this.grass.mesh.visible = false; this.lodT = 0; return } if ((this.lodT -= dt) > 0 || !this.here) return; this.grass!.mesh.visible = true; this.lodT = .5; this.grass?.update(x, z); const K = this.k, N = Math.max(.45, K), E = Math.max(START.tier === 'min' ? .26 : .33, K) /* real windows end where painted ones begin */, V = Math.min(1000, this.view + (START.tier === 'min' ? 55 : 90))
     this.yard.group.visible = x > 1000; this.here.group.visible = x < 1000
     for (const S of [this.here, this.yard]) { if (!S.group.visible) continue; for (const [a, c] of S.pairs) { const s = a.boundingSphere!, d = Math.hypot(s.center.x - x, s.center.z - z) - s.radius; a.visible = d < 45 * Math.max(.4, K); c.visible = !a.visible } for (const m of S.small) { const s = m.boundingSphere!; m.visible = Math.hypot(s.center.x - x, s.center.z - z) < 260 * K } const small = this.smalls.get(S) || new Set<THREE.Object3D>(S.small); this.smalls.set(S, small)
       for (const o of S.blocks) { const u = o.userData, d = Math.hypot(u.cell[0] - x, u.cell[1] - z); if (u.from) o.visible = d >= (START.tier === 'min' ? 0 : u.from * E) && d < Math.min(900, V); else if (u.near) { if (d > u.near * (u.near === 190 ? E : u.near > 330 ? K : u.near < 300 ? Math.max(.33, K) : N)) o.visible = false; else if (!S.paired.has(o) && !small.has(o)) o.visible = true } else o.visible = d < V }; for (const o of S.all) if (o instanceof THREE.Mesh && /^(sky|far)$/.test((o.material as THREE.Material).name)) o.visible = V > 600 /* beyond a short view */; S.group.children = S.all.filter(o => o.visible || !o.userData.cell) } }
@@ -85,5 +87,5 @@ export class World extends Streets {
   setWet(w: number) { this.wet = w; materials.wet(w) }
   /** Place in the whole city of a point in the loaded area, and back */
   global(x: number, z: number): P2 { return [x + O.x, z + O.z] }
-  update(dt: number) { this.clock += dt; const t = this.clock % 46, L: Record<string, string> = {}; for (const g of [0, 1]) { const u = (t + g * 23) % 46; L[g] = u < 17 ? 'green' : u < 21 ? 'yellow' : 'red' } for (const s of this.signals) s.state = L[s.group] as 'red'; materials.lights(L) }
+  update(dt: number) { this.clock += dt; const t = this.clock % 46, L: Record<string, string> = {}; for (const g of [0, 1]) { const u = (t + g * 23) % 46; L[g] = u < 17 ? 'green' : u < 21 ? 'yellow' : 'red' } for (const s of this.signals) s.state = L[s.group] as 'red'; materials.lights(L); this.beacons.update(this.signals) }
 }

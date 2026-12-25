@@ -12,7 +12,7 @@ export interface Poly { o: P2[]; h: P2[][] }
 export interface Pt { id: number; p: P2; dir: string }
 export interface Building { id: number; pts: P2[]; levels: number; /** 0 flats, 1 old town, 2 shed or shop hall, 3 ruins, 4 church, 5 garage */ c: number; roof?: number[] }
 export interface MapData { half: number; road: Poly[]; land: Poly[]; walk: Poly[]; green: Poly[]; plaza: Poly[]; water: Poly[]; river: Poly[]; woods: Poly[]; roads: Road[]; buildings: Building[]; pitches: { pts: P2[]; k: string }[]; pools: P2[][]; walls: { pts: P2[]; k: string }[]; paths: { pts: P2[]; k: string }[]; signals: Pt[]; stops: Pt[]; yields: Pt[]; crossings: Pt[]; trees: number[][]; marks: Mark[]; tram: [P2, P2][]; /** from street, over point, into street: not allowed */ bans: [number, number, number][] }
-export interface Signal { id: number; p: P2; dir: P2; w: number; group: number; state: 'red' | 'yellow' | 'green' }
+export interface Signal { id: number; p: P2; dir: P2; w: number; group: number; state: 'red' | 'yellow' | 'green'; /** where its lamp boxes hang */ heads?: [number, number, number][] }
 export interface Rule { kind: 'stop' | 'yield' | 'noentry'; p: P2; dir: P2; w: number }
 export interface Target { name: string; x: number; z: number; yaw: number; len: number; w: number }
 export interface Edge { to: number; road: Road; dir: P2; len: number; /** against the direction the street is drawn in */ back?: boolean; /** streets you may not turn into at the end */ no?: number[] }
