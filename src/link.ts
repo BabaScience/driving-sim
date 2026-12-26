@@ -12,4 +12,4 @@ export const FOV = 106
 /** Every picture carries the number of the head position it was drawn for, as light and dark squares in the corner: ten of them, after one light and one dark */
 export const MARKS = 12, MARK = 1 / 64
 /** What the phone is told: distance between the lenses in mm, size of the picture, recentre */
-export interface Fit { lens: number; zoom: number; centre?: number }
+export interface Fit { lens: number; zoom: number; /** picture moved sideways, in mm */ shift?: number; centre?: number }
