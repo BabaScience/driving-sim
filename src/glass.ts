@@ -8,7 +8,7 @@ export class Glass {
   group = new THREE.Group(); private word: Sheet; private dash: Sheet; private board: Sheet; private dot: THREE.Mesh; private wait = 0; private area = [0, 0, 1, 1]; private pics = new Map<string, HTMLImageElement>()
   constructor() {
     this.word = this.sheet(1100, 440, 1.27, .508, EYE.x - .13, EYE.y + .47, EYE.z - 1.7, 1.7); this.dash = this.sheet(1100, 200, 1.12, .2036, EYE.x, EYE.y - .235, EYE.z - 1.5, 1.7); this.board = this.sheet(16, 16, 2.3, 1.3, EYE.x, EYE.y + .3, EYE.z - 1.9, 1.35); this.word.m.rotation.x = .2
-    this.dot = new THREE.Mesh(new THREE.RingGeometry(.0045, .008, 24), new THREE.MeshBasicMaterial({ color: 0xffb3d6, depthTest: false, transparent: true, fog: false })); this.dot.layers.set(1); this.dot.renderOrder = 60; this.dot.frustumCulled = false
+    this.dot = new THREE.Mesh(new THREE.RingGeometry(.007, .0135, 28), new THREE.MeshBasicMaterial({ color: 0xff2a0c, depthTest: false, transparent: true, fog: false })); this.dot.layers.set(1); this.dot.renderOrder = 60; this.dot.frustumCulled = false
   }
   private sheet(w: number, h: number, W: number, H: number, x: number, y: number, z: number, light: number): Sheet {
     const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const m = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, fog: false })); m.material.color.setScalar(light); m.position.set(x, y, z); m.renderOrder = 50; m.layers.set(1) /* not in the mirrors */; m.visible = false; this.group.add(m); return { m, g: c.getContext('2d')!, t, key: '' } }
