@@ -1,0 +1,36 @@
+import * as THREE from 'three'
+import { CODE, FOV, ICE, LETTERS, MARK, MARKS, find, gathered, leave, type Fit } from './link.ts'
+import type { Post } from './post.ts'
+/** The computer's side of the headset: draws both eyes, sends the picture to the phone and gets the movements of the head back. */
+export class Vr {
+  on = false; code = ''; state: 'off' | 'wait' | 'join' | 'on' | 'lost' | 'fail' = 'off'; head = new THREE.Quaternion(); private seq = -1; private pc: RTCPeerConnection | null = null; private talk: RTCDataChannel | null = null; private turn = 0; private track: MediaStreamTrack | null = null; private eyes = [-1, 1].map(() => new THREE.PerspectiveCamera(FOV, 1, .03, 2500)); private cv: HTMLCanvasElement; fit: Fit = { lens: 63, zoom: 1 }
+  onChange: () => void = () => {}; /** a finger on the phone, or the button of the headset */ onTouch: (down: boolean) => void = () => {}
+  constructor(cv: HTMLCanvasElement) { this.cv = cv; try { const s = JSON.parse(localStorage.getItem('panda-vr') || '{}'); if (CODE.test(s.code)) this.code = s.code; if (s.lens) this.fit = { lens: +s.lens, zoom: +s.zoom || 1 } } catch { /* first time */ } if (!this.code) { this.code = Array.from(crypto.getRandomValues(new Uint8Array(6)), v => LETTERS[v % LETTERS.length]).join(''); this.keep() } }
+  private keep() { try { localStorage.setItem('panda-vr', JSON.stringify({ code: this.code, lens: this.fit.lens, zoom: this.fit.zoom })) } catch { /* private window */ } }
+  private set(s: Vr['state']) { if (s === this.state) return; this.state = s; const was = this.on; this.on = s === 'on'; if (was !== this.on || !was) this.onChange() }
+  get address() { return new URL('./vr/#' + this.code, location.href.replace(/[?#].*$/, '')).href }
+  tune(f: Partial<Fit>) { Object.assign(this.fit, f); this.keep(); if (this.talk?.readyState === 'open') this.talk.send(JSON.stringify({ ...this.fit, ...f })) }
+  /** Waits for a phone. Asks again by itself when the phone goes away. */
+  async open() {
+    if (this.pc && this.state !== 'fail') return; const my = ++this.turn, id = Math.random().toString(36).slice(2, 10); this.set(this.state === 'lost' ? 'lost' : 'wait')
+    try {
+      const p = this.pc = new RTCPeerConnection(ICE); this.track ||= this.cv.captureStream().getVideoTracks()[0]; this.track.contentHint = 'motion'; const t = p.addTransceiver(this.track, { direction: 'sendonly' }); const c = RTCRtpSender.getCapabilities?.('video')?.codecs; if (c) t.setCodecPreferences?.([...c.filter(q => /h264/i.test(q.mimeType)), ...c.filter(q => !/h264/i.test(q.mimeType))])
+      const h = p.createDataChannel('head', { ordered: false, maxRetransmits: 0 }); h.binaryType = 'arraybuffer'; h.onmessage = e => { const v = new Float32Array(e.data as ArrayBuffer); if (v.length !== 5 || !v.every(Number.isFinite) || this.seq >= 0 && (v[0] - this.seq & 1023) > 512) return; this.seq = v[0]; this.head.set(v[1], v[2], v[3], v[4]).normalize() }
+      const k = this.talk = p.createDataChannel('talk'); k.onopen = () => this.tune({}); k.onmessage = e => { if (e.data === 'down' || e.data === 'up') this.onTouch(e.data === 'down') }
+      p.onconnectionstatechange = () => { if (my !== this.turn) return; const s = p.connectionState; if (s === 'connected') { const q = t.sender.getParameters(); if (q.encodings?.[0]) { q.encodings[0].maxBitrate = 32e6; q.encodings[0].maxFramerate = 60 } q.degradationPreference = 'maintain-framerate'; void t.sender.setParameters(q).catch(() => {}); this.set('on') } else if (s === 'failed' || s === 'closed' || s === 'disconnected') { setTimeout(() => { if (my === this.turn && p.connectionState !== 'connected') this.again() }, s === 'disconnected' ? 1500 : 0) } }
+      await p.setLocalDescription(await p.createOffer()); await gathered(p); if (my !== this.turn) return; let sent = Date.now(); const note = () => ({ id, sdp: p.localDescription!.sdp }); await leave(this.code, 'pc', note())
+      for (;;) { await new Promise(r => setTimeout(r, 900)); if (my !== this.turn) return; if (Date.now() - sent > 4e5) { sent = Date.now(); await leave(this.code, 'pc', note()) } const a = await find(this.code, 'phone').catch(() => null); if (a?.id !== id) continue; if (my !== this.turn) return
+        // start with a sharp picture instead of climbing up to it
+        this.set('join'); await p.setRemoteDescription({ type: 'answer', sdp: a.sdp.replace(/(a=fmtp:\d+ (?!apt)[^\r\n]*)/g, '$1;x-google-start-bitrate=14000;x-google-min-bitrate=4000') }); setTimeout(() => { if (my === this.turn && !this.on) this.again() }, 12000); return }
+    } catch { if (my === this.turn) { this.shut(); this.state = 'wait'; this.set('fail') } }
+  }
+  private again() { this.shut(); this.set('lost'); void this.open() }
+  private shut() { this.turn++; this.pc?.close(); this.pc = this.talk = null; this.seq = -1; this.head.identity() }
+  close() { this.shut(); this.set('off') }
+  /** One picture for each eye, side by side */
+  draw(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, post: Post) {
+    const w = r.domElement.width >> 1, h = r.domElement.height, side = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), n = Math.max(0, this.seq); r.setScissorTest(true)
+    this.eyes.forEach((e, i) => { e.layers.mask = cam.layers.mask; e.far = cam.far; e.position.copy(cam.position).addScaledVector(side, i ? .0315 : -.0315); e.quaternion.copy(cam.quaternion); e.updateProjectionMatrix(); e.updateMatrixWorld(); r.setRenderTarget(null); r.setViewport(i * w, 0, w, h); r.setScissor(i * w, 0, w, h); if (post.on) post.render(r, scene, e, w, h); else r.render(scene, e) })
+    const was = r.getClearColor(new THREE.Color()), a = r.getClearAlpha(), q = Math.round(w * MARK); for (let i = 0; i < MARKS; i++) { r.setScissor(i * q, 0, q, q); r.setClearColor(i === 0 || i > 1 && n >> i - 2 & 1 ? 0xffffff : 0, 1); r.clear(true, false, false) } r.setClearColor(was, a); r.setScissorTest(false)
+  }
+}

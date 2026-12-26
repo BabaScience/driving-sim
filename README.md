@@ -46,3 +46,7 @@ Manual driving practice in the browser, on the real streets of Rome, everywhere 
 - Other cars: no driver is visible behind the dark glass, there is no delivery van, and all cars of one model share one number plate
 - Building fronts, traffic-light timing and the exact place of some signs are invented where the map has no data
 - One of the six cars, "Cubetta 1.2", has the size and cabin layout of a small Italian city car; no car carries a real brand
+
+## Realtà virtuale con il telefono
+
+Il PC guida e disegna una immagine per occhio (`src/vr.ts`); il telefono nel visore la mostra attraverso le lenti e manda indietro i movimenti della testa (`vr/index.html`, `src/vrphone.ts`). Il video va direttamente da un dispositivo all'altro (WebRTC); `api/pair.js` serve solo a farli incontrare con un codice, senza database. Ogni immagine porta il numero della posizione della testa per cui è stata disegnata, così il telefono la gira al volo e la testa non sente il ritardo. Le scritte nell'auto sono in `src/glass.ts`. Prova con due Chrome: `node tests/vr.mjs http://127.0.0.1:5199/ [cartella]`.

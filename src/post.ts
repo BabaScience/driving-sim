@@ -28,8 +28,8 @@ export class Post {
   get target() { return this.rt }
   /** The light picture leaves out contact shadows and glow */
   set(samples: number, full: boolean) { if (this.rt.samples === samples && this.full === full) return; this.rt.dispose(); this.rt.samples = samples; const d = this.A.uniforms.d.value as THREE.DepthTexture; this.rt.depthTexture = full ? d : null; this.full = full; this.F.defines = full ? { FULL: '' } : {}; this.F.needsUpdate = true }
-  render(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera) {
-    const s = r.getDrawingBufferSize(new THREE.Vector2()), w = s.x, h = s.y; if (this.rt.width !== w || this.rt.height !== h) { this.rt.setSize(w, h); this.ao.setSize(w >> 1, h >> 1); this.b1.setSize(w >> 2, h >> 2); this.b2.setSize(w >> 2, h >> 2) }
+  render(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, W = 0, H = 0) {
+    const s = r.getDrawingBufferSize(new THREE.Vector2()), w = W || s.x, h = H || s.y; if (this.rt.width !== w || this.rt.height !== h) { this.rt.setSize(w, h); this.ao.setSize(w >> 1, h >> 1); this.b1.setSize(w >> 2, h >> 2); this.b2.setSize(w >> 2, h >> 2) }
     const go = (m: THREE.Material, to: THREE.WebGLRenderTarget | null) => { this.q.material = m; r.setRenderTarget(to); this.q.render(r) }, px = new THREE.Vector2(1 / w, 1 / h)
     r.setRenderTarget(this.rt); r.clear(); r.render(scene, cam); this.F.uniforms.px.value.copy(px); this.F.uniforms.time.value = performance.now() % 1000; if (!this.full) return go(this.F, null)
     const A = this.A.uniforms; A.ip.value.copy(cam.projectionMatrixInverse); A.px.value.copy(px); A.sy.value = .5 / Math.tan(cam.fov * Math.PI / 360); go(this.A, this.ao)
