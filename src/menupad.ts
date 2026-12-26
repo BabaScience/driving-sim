@@ -18,6 +18,8 @@ export class MenuPad {
     // a mark of our own: the browser hides its focus ring when the page has not been clicked yet
     const f = document.activeElement, mark = el && document.body.classList.contains('bypad') && f && el.contains(f) ? f : null; if (mark !== this.marked) { this.marked?.classList.remove('sel'); mark?.classList.add('sel'); this.marked = mark }
   }
+  /** One step in a direction, asked by the arrow keys */
+  go(dir: string) { const el = this.layer(); if (el) this.move(el, dir) }
   private move(el: HTMLElement, dir: string) {
     document.body.classList.add('bypad'); const f = document.activeElement as HTMLElement, all = this.list(el); if (!all.length) return
     if (!f || !el.contains(f) || dir === 'first') { (all.find(e => e.dataset.first !== undefined) || all[0]).focus(); return }

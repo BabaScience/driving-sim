@@ -1,3 +1,4 @@
+import { spoken } from './keyboard.ts'
 /** The instructor's voice. Uses the voices already installed on this computer. */
 export class Voice {
   on = true; talking = false; volume = 1; private q: { t: string; pr: number; at: number; ttl: number }[] = []; private v: SpeechSynthesisVoice | null = null; private cur = 0; private since = 0; onSay: (t: string) => void = () => {}; name = ''; heard: string[] = []; blocked = false; private lost = ''; onBlocked: (b: boolean) => void = () => {}
@@ -8,6 +9,6 @@ export class Voice {
   reset() { this.q = []; this.stop() }
   hold(p: boolean) { if (!('speechSynthesis' in window)) return; p ? speechSynthesis.pause() : speechSynthesis.resume() }
   private pump() { if (this.talking) return; const now = performance.now(); let n = this.q.shift(); while (n && now - n.at > n.ttl) n = this.q.shift(); if (!n) return; this.onSay(n.t); this.cur = n.pr; this.since = now; const len = 900 + n.t.length * 62; this.talking = true; if (!this.on || !this.v) { setTimeout(() => { this.talking = false; this.pump() }, len); return }
-    const u = new SpeechSynthesisUtterance(n.t); u.voice = this.v; u.lang = this.v.lang; u.rate = n.pr === 3 ? 1.18 : 1.02; u.volume = this.volume; const id = ++this.uid, end = () => { if (id !== this.uid) return; this.talking = false; setTimeout(() => this.pump(), 160) }; u.onend = end; u.onerror = e => { if (e.error === 'not-allowed') { this.blocked = true; this.lost = n!.t; this.onBlocked(true) } end() }; speechSynthesis.speak(u); setTimeout(end, len + 4000) }
+    const u = new SpeechSynthesisUtterance(spoken(n.t)); u.voice = this.v; u.lang = this.v.lang; u.rate = n.pr === 3 ? 1.18 : 1.02; u.volume = this.volume; const id = ++this.uid, end = () => { if (id !== this.uid) return; this.talking = false; setTimeout(() => this.pump(), 160) }; u.onend = end; u.onerror = e => { if (e.error === 'not-allowed') { this.blocked = true; this.lost = n!.t; this.onBlocked(true) } end() }; speechSynthesis.speak(u); setTimeout(end, len + 4000) }
   private uid = 0
 }
