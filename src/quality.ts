@@ -7,6 +7,8 @@ export const LEVELS: Record<Tier, Level> = {
   mid: { px: 1.7e6, samples: 2, full: false, shadow: 2048, box: 45, every: 2, mirror: 2, k: .55, view: 620, cars: 14, people: 20, menu: 30 },
   low: { px: 1e6, samples: 0, full: false, shadow: 1024, box: 32, every: 3, mirror: 3, k: .3, view: 330, cars: 8, people: 10, menu: 0 },
   min: { px: 3.2e5, samples: 0, full: false, shadow: 16, box: 32, every: 1e9, mirror: 8, k: .18, view: 180, cars: 6, people: 5, menu: 0 } }
+/** The headset draws everything twice. It keeps the light, the reflections and the shadows of the best level and leaves out small things far away, which nobody sees through the lenses. */
+export const HEADSET: Level[] = [{ ...LEVELS.high, k: .55, view: 900, every: 4, mirror: 3 }, { ...LEVELS.high, k: .4, view: 620, samples: 2, every: 6, mirror: 4 }]
 export const SCALES = [1, .8, .65, .5]
 /** A strong card keeps every detail. If a huge screen is still too much, the picture gets a little smaller, never blurred: the last step is about 3.8 million pixels. */
 export const FINE = [1, .84, .68]

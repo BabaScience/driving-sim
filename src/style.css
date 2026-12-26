@@ -118,7 +118,9 @@ svg.board .p rect{fill:#fff;stroke:#a88b98;stroke-width:1}svg.board .p text.n{st
 /* how steep the road is */
 #hill{position:absolute;left:18px;bottom:134px;display:flex;align-items:center;gap:12px;padding:8px 18px 8px 12px;border-radius:22px;background:var(--rosa);color:var(--ink)}#hill:has(+#feet[hidden]){bottom:18px}#hill svg{width:66px;height:46px;overflow:visible}#hill b{font-size:20px;font-weight:750;font-stretch:112%;letter-spacing:-.02em;font-variant-numeric:tabular-nums}#hill path,#hill circle{fill:none;stroke:var(--ink);stroke-width:3;stroke-linecap:round}#hill .flat{stroke-width:2;stroke-dasharray:3 6;opacity:.5}#hill .car{fill:var(--ink);stroke-linejoin:round}#hill circle{fill:#fff}#hill.steep{background:var(--amber)}
 /* instructions inside the car: the page keeps the words for screen readers */
-.inside :is(#step,#nav,#note,#sub,#hill,#feet){opacity:0!important}
+.inside :is(#step,#nav,#note,#sub,#hill,#feet,#street){opacity:0!important}
+/* the keys lie over the door, not over the screen on the dashboard */
+.inside #pad{position:fixed;left:18px;bottom:18px}
 /* the phone in the headset: the computer shows the left eye */
 .vr canvas#c{--m:max(100vw,100vh);inset:auto;left:0;top:calc((100vh - var(--m))/2);width:calc(var(--m)*2);height:var(--m)}.vr :is(#pad,#padShow,#tour,#tip){display:none!important}
 #vrS{font-weight:650;font-size:18px}#vrS:empty{display:none}#vrHow{display:grid;grid-template-columns:auto 1fr;gap:6px 22px;align-items:center}#vrQr{width:196px;height:196px;border-radius:16px;image-rendering:pixelated}#vrHow ol{margin:0;padding-left:1.2em;display:grid;gap:8px}#vrHow .fine{grid-column:1/-1}#vrCode{font-size:20px;letter-spacing:.08em}#vrFit{display:grid;gap:12px;justify-items:start;margin:12px 0}#vrFit label{display:flex;gap:16px;align-items:center;justify-content:space-between;width:100%;font-weight:600}@media (max-width:560px){#vrHow{grid-template-columns:1fr}}

@@ -10,6 +10,8 @@ export const CODE = /^[A-Z2-9]{6}$/, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789
 /** Each eye is a square this wide, in degrees. More than the lens shows, so the phone can turn the picture with your head before a new one arrives. */
 export const FOV = 106
 /** Every picture carries the number of the head position it was drawn for, as light and dark squares in the corner: ten of them, after one light and one dark */
+/** Pixels sit closer together in the middle of each eye, where the lens shows them largest: position 0 to 1 from the middle in the sent picture, c, shows the place c * (WARP + (1 - WARP) * c * c) */
+export const WARP = .55
 export const MARKS = 12, MARK = 1 / 64
 /** What the phone is told: distance between the lenses in mm, size of the picture, recentre */
 export interface Fit { lens: number; zoom: number; /** picture moved sideways, in mm */ shift?: number; centre?: number }
