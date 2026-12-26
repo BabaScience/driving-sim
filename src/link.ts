@@ -2,7 +2,7 @@
 export const ICE: RTCConfiguration = { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] }
 export interface Note { id: string; sdp: string }
 const at = (code: string, side: 'pc' | 'phone') => new URL(`${import.meta.env.BASE_URL === './' ? new URL(location.pathname.endsWith('/vr/') || location.pathname.endsWith('/vr/index.html') ? '../' : './', location.href).pathname : '/'}api/pair?c=${code}&s=${side}`, location.origin)
-export async function leave(code: string, side: 'pc' | 'phone', n: Note) { const r = await fetch(at(code, side), { method: 'POST', body: JSON.stringify(n) }); if (!r.ok) throw new Error('pair ' + r.status) }
+export async function leave(code: string, side: 'pc' | 'phone', n: Note) { for (let k = 0; ; k++) try { const r = await fetch(at(code, side), { method: 'POST', body: JSON.stringify(n) }); if (!r.ok) throw new Error('pair ' + r.status); return } catch (e) { if (k > 4) throw e; await new Promise(r => setTimeout(r, 400 * (k + 1))) } }
 export async function find(code: string, side: 'pc' | 'phone'): Promise<Note | null> { const r = await fetch(at(code, side), { cache: 'no-store' }); if (r.status === 204) return null; if (!r.ok) throw new Error('pair ' + r.status); return r.json() }
 /** Waits for the addresses of this machine, not longer than two seconds */
 export const gathered = (p: RTCPeerConnection) => new Promise<void>(r => { if (p.iceGatheringState === 'complete') return r(); const t = setTimeout(r, 2000); p.addEventListener('icegatheringstatechange', () => { if (p.iceGatheringState === 'complete') { clearTimeout(t); r() } }) })
