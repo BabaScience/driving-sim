@@ -53,11 +53,12 @@ export function facade(ground: boolean) {
   }, mode !== 1)
   return { map: paint(0), roughnessMap: paint(1), emissiveMap: paint(2) }
 }
-export const leaves = (pine: boolean) => canvas(256, 256, g => {
+export const leaves = (pine: boolean) => canvas(512, 512, g => {
   const r = rng(pine ? 5 : 6)
-  for (let i = 0; i < (pine ? 1500 : 620); i++) { const a = r() * 6.283, d = Math.sqrt(r()) * 116, x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d, l = 25 + r() * 26
-    g.fillStyle = g.strokeStyle = `hsl(${pine ? 95 + r() * 25 : 72 + r() * 32},${pine ? 34 : 42}%,${l * (pine ? .72 : 1)}%)`
-    if (pine) { g.lineWidth = 1.6; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - .5) * 22, y - r() * 18); g.stroke() } else { g.beginPath(); g.ellipse(x, y, 4 + r() * 5, 2.5 + r() * 2.5, r() * 6, 0, 7); g.fill() } }
+  /* a spray: twigs that leave the middle, with leaves or bundles of needles along them */
+  g.lineCap = 'round'; for (let k = 0, n = pine ? 30 : 26; k < n; k++) { const a = k / n * 6.283 + (r() - .5) * .5, L = 120 + r() * 125, bend = (r() - .5) * 1.1; let x = 256 + (r() - .5) * 90, y = 256 + (r() - .5) * 90, d = a; const N = pine ? 13 : 12; for (let i = 0; i < N; i++) { const X = x + Math.cos(d) * L / N, Y = y + Math.sin(d) * L / N; if (Math.hypot(X - 256, Y - 256) > 244) break; g.strokeStyle = pine ? '#4a3c2c' : '#4d4630'; g.lineWidth = 3.4 - i * .2; g.beginPath(); g.moveTo(x, y); g.lineTo(X, Y); g.stroke(); x = X; y = Y; d += bend / N
+    if (pine) for (let j = 0; j < 26; j++) { const b = d + (r() - .5) * 2.6, l = 13 + r() * 17; g.strokeStyle = `hsl(${88 + r() * 26},${30 + r() * 12}%,${17 + r() * 22}%)`; g.lineWidth = 1.9; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(b) * l, y + Math.sin(b) * l); g.stroke() }
+    else for (const s of [-1, 1, r() < .5 ? .3 : -.4]) { const b = d + s * (.7 + r() * .5), l = 19 + r() * 15, w = l * (.27 + r() * .1), cx = x + Math.cos(b) * l * .6, cy = y + Math.sin(b) * l * .6, h = 70 + r() * 30, v = 24 + r() * 24; if (Math.hypot(cx - 256, cy - 256) > 236) continue; g.save(); g.translate(cx, cy); g.rotate(b); g.fillStyle = `hsl(${h},${38 + r() * 10}%,${v}%)`; g.beginPath(); g.moveTo(-l * .6, 0); g.quadraticCurveTo(0, -w * 1.5, l * .6, 0); g.quadraticCurveTo(0, w * 1.5, -l * .6, 0); g.fill(); g.fillStyle = `hsla(${h},38%,${v + 9}%,.7)`; g.beginPath(); g.moveTo(-l * .6, 0); g.quadraticCurveTo(0, -w * 1.5, l * .6, 0); g.fill(); g.restore() } } }
 })
 const F = (g: CanvasRenderingContext2D, t: string, x: number, y: number, px: number, c: string, w = 240) => { g.fillStyle = c; g.font = `bold ${px}px "Helvetica Neue",Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x, y, w) }
 export const drawBus = (g: CanvasRenderingContext2D, name: string) => { g.fillStyle = '#f4f3ee'; g.fillRect(0, 0, 192, 320); g.fillStyle = '#8a1026'; g.fillRect(0, 0, 192, 78); F(g, 'FERMATA', 96, 30, 30, '#fff', 180); F(g, 'BUS', 96, 60, 24, '#ffd9a0', 180); const w = name.split('/'); w.forEach((t, i) => F(g, t, 96, 112 + i * 30, 26, '#222', 178)); g.fillStyle = '#8a1026'; g.fillRect(12, 180, 168, 3); for (let i = 0; i < 6; i++) { g.fillStyle = '#999'; g.fillRect(20, 200 + i * 18, 110 + (i * 37) % 40, 6) } }

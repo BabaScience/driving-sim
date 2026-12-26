@@ -10,7 +10,7 @@ type P2 = [number, number]
 export interface House { id: number; pts: P2[]; levels: number; /** 0 flats, 1 old town, 2 shed or shop hall, 3 ruins, 4 church, 5 garage */ c: number; roof?: number[] }
 export type Fronts = { x: number; z: number; n: P2; wide: number; k: string }[]
 export interface Shop { n: string; k: string; p: P2 }
-interface Ctx { group: THREE.Group; many(g: THREE.BufferGeometry, m: THREE.Material, l: THREE.Matrix4[], cast?: boolean, c?: THREE.Color[], low?: THREE.BufferGeometry): void; addSeg(a: number, b: number, c: number, d: number): void; roadNear(x: number, z: number): number; sheet?: Sheet; /** filled with the shop fronts */ fronts?: Fronts; /** ground under the houses, where it is not the ground of Rome */ ground?: (x: number, z: number) => number }
+interface Ctx { group: THREE.Group; many(g: THREE.BufferGeometry, m: THREE.Material, l: THREE.Matrix4[], cast?: boolean, c?: THREE.Color[], low?: THREE.BufferGeometry, reach?: number): void; addSeg(a: number, b: number, c: number, d: number): void; roadNear(x: number, z: number): number; sheet?: Sheet; /** filled with the shop fronts */ fronts?: Fronts; /** ground under the houses, where it is not the ground of Rome */ ground?: (x: number, z: number) => number }
 const FLOOR = 3.1, GROUND = 3.7
 /** Blocks of flats in the style of eastern Rome: stucco or brick skin, roller shutters, deep balconies, sun awnings, roof aerials. */
 export function buildHouses(list: House[], shops: Shop[], C: Ctx) {
@@ -58,7 +58,7 @@ export function buildHouses(list: House[], shops: Shop[], C: Ctx) {
   const { W, far, tinted } = PARTS ||= parts(), taken: number[][] = []
   /** Hangs up all windows, doors and shutters, except where a shop front stands */
   const hangAll = () => { for (const [k, half] of [['door', 1.2], ['portal', 1.2], ['garage', 1.3], ['barred', .7], ['pane0', .7], ['pane1', .7], ['pane2', .7], ['bell', .2], ['meter', .4], ['tag', .8]] as const) { const q = I[k]; if (!q || !taken.length) continue; const keep = q.m.map(m => { const e = m.elements; return !taken.some(t => Math.abs(e[12] - t[0]) < 6 && Math.abs(e[14] - t[1]) < 6 && e[13] < t[2] + 2.2 && Math.hypot(e[12] - t[0], e[14] - t[1]) < t[3] + half) }); q.m = q.m.filter((_, i) => keep[i]); q.c = q.c.filter((_, i) => keep[i]) }
-  for (const [k, g, m, cast] of W) { const q = I[k]; if (q?.m.length) { C.many(g, m, q.m, !!cast, tinted.has(m) || ['balS', 'awning'].includes(k) ? q.c : undefined, far[k]) } } }
+  for (const [k, g, m, cast] of W) { const q = I[k]; if (q?.m.length) { C.many(g, m, q.m, !!cast, tinted.has(m) || ['balS', 'awning'].includes(k) ? q.c : undefined, far[k], k === 'arch' || k === 'column' ? 900 : 0 /* the Colosseum is known by its arches, also from far */) } } }
   const sheet = C.sheet; if (!sheet) return hangAll()
   // --- real shops, named from the map, on the nearest wall
   const WG = new Map<string, typeof walls>(), sill: THREE.BufferGeometry[] = [], glassy: THREE.BufferGeometry[] = [], steel: THREE.BufferGeometry[] = []; for (const w of walls) { const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]); if (L < 4) continue; const s = new Set<string>(); for (let e = 0; e <= L + 15; e += 15) { const q = Math.min(1, e / L); s.add(Math.floor((w.a[0] + (w.b[0] - w.a[0]) * q) / 30) + ',' + Math.floor((w.a[1] + (w.b[1] - w.a[1]) * q) / 30)) } for (const k of s) { const l = WG.get(k); l ? l.push(w) : WG.set(k, [w]) } }

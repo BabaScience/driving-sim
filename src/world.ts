@@ -95,7 +95,8 @@ export class World extends Streets {
       const a = o.instanceMatrix, m = a.array; let k = done.get(a); if (k === undefined) { k = 0; for (let i = 0; i < o.count; i++) if (!gone.test(n) && m[i * 16 + 13] < terrain(m[i * 16 + 12], m[i * 16 + 14]) + 3.2) { if (k !== i) { m.copyWithin(k * 16, i * 16, i * 16 + 16); const c = o.instanceColor?.array; c?.copyWithin(k * 3, i * 3, i * 3 + 3) } k++ } done.set(a, k); a.needsUpdate = true; if (o.instanceColor) o.instanceColor.needsUpdate = true } o.count = k } }
   private smalls = new WeakMap<Scene, Set<THREE.Object3D>>()
   setNight(n: number) { this.night = n; materials.night(n) }
-  setWet(w: number) { this.wet = w; materials.wet(w) }
+  /** look: the street can shine after the rain while the tyres already hold well */
+  setWet(w: number, look = w) { this.wet = w; materials.wet(look) }
   /** Place in the whole city of a point in the loaded area, and back */
   global(x: number, z: number): P2 { return [x + O.x, z + O.z] }
   update(dt: number) { this.clock += dt; const t = this.clock % 46, L: Record<string, string> = {}; for (const g of [0, 1]) { const u = (t + g * 23) % 46; L[g] = u < 17 ? 'green' : u < 21 ? 'yellow' : 'red' } for (const s of this.signals) s.state = L[s.group] as 'red'; materials.lights(L); this.beacons.update(this.signals) }
