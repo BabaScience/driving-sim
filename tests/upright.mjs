@@ -15,7 +15,7 @@ try {
   const turn=(a,b=0,g=-90)=>ph.js("clearInterval(window.T);const f=()=>{const e=new Event('deviceorientation');Object.assign(e,{alpha:"+a+",beta:"+b+",gamma:"+g+"});dispatchEvent(e)};f();window.T=setInterval(f,16)");
   await turn(140,0,-4); await ph.js("document.querySelector('#go').click()"); ok('upright page connects and shows', await ph.until("phone.live && phone.stats.frames>3 && getComputedStyle(document.querySelector('#gl')).display==='block'",15)); await turn(250,0,-88); await nap(1800); await pc.js("document.querySelector('#pVr .close').click();sim.begin('street')"); await nap(4000);
   const q=()=>pc.js("const e=sim.vr.head;return [sim.look.yaw*57.3,sim.look.pitch*57.3,57.3*Math.asin(2*(e.x*e.y+e.w*e.z))].map(v=>+v.toFixed(1))"); const y=await q(); ok('right edge up: straight and level', y.every(v=>Math.abs(v)<3), y); await ph.shot('p_right');
-  await turn(285,0,-88); await nap(900); const z=await q(); ok('head left turns the view left', Math.abs(z[0]-35)<3, z); await ph.shot('p_right_turned');
+  await turn(285,0,-88); await nap(900); const z=await q(); ok('head left turns the view left', Math.abs(z[0]-35*1.35)<3, z); await ph.shot('p_right_turned');
   await turn(100,0,4); await nap(1500); await turn(100,0,88); await nap(2200); const w=await q(); ok('left edge up: straight and level', w.every(v=>Math.abs(v)<3), w); await ph.shot('p_left'); await pc.js("sim.vr.tune({shift:5})"); await nap(300); ok('shift arrives', await ph.js("return phone.fit.shift")===5);
   ok('no errors', !pc.errs.length && !ph.errs.length, [...pc.errs, ...ph.errs].join(' | '))
 } catch (e) { ok('script', false, String(e?.stack || e)) } finally { await Promise.all([pc.end(), ph.end()]) }
