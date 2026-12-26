@@ -5,7 +5,8 @@ import { merge, box, PAINTS } from './carmodel.ts'
 import { Priority } from './priority.ts'
 import { CAR_PARTS, KINDS, type CarPart, type Kind } from './cars.ts'
 import { terrain, rough, subdivide, drape, noise, O } from './terrain.ts'
-import { buildHouses } from './buildings.ts'
+import { furnish } from './street.ts'
+import { buildHouses, type Fronts } from './buildings.ts'
 import { chunk, dress } from './scenery.ts'
 import { mat } from './materials.ts'
 import { Streets, WAY, KERB, TILE, YARD, TARGETS, rampHeight, anyCar, type P2, type Pt, type Road, type Poly } from './streets.ts'
@@ -32,8 +33,8 @@ export class Builder extends Streets {
     // touching houses share a wall line: draw each a few centimetres apart so the walls do not flicker
     for (const b of M.buildings) { const n = b.pts.length, x = b.pts.reduce((v, p) => v + p[0], 0) / n, z = b.pts.reduce((v, p) => v + p[1], 0) / n, k = .02 + b.id % 7 * .012; b.pts = b.pts.map(p => { const d = Math.hypot(p[0] - x, p[1] - z) || 1; return [p[0] - (p[0] - x) / d * k, p[1] - (p[1] - z) / d * k] as P2 }) }
     this.index(); for (const r of M.roads) for (const n of r.nodes) { const l = this.roadsAt.get(n); l ? l.push(r) : this.roadsAt.set(n, [r]) } for (const [id, p] of this.pos) if (this.junction(id)) this.corners.add(...p); lap('index')
-    this.ground(); lap('ground'); buildHouses(M.buildings, this.places.shops, { group: this.group, many: (g, m, l, c, k, low) => this.many(g, m, l, c, k, true, low), addSeg: (a, b, c, d) => this.wall(a, b, c, d), roadNear: (x, z) => this.nearest(x, z).dist, sheet: this.sheet }); lap('houses'); this.furniture(); lap('furniture'); this.parked(); lap('parked'); this.paintAll(); lap('paint'); this.plants(); lap('plants')
-    dress({ group: this.group, map: M, seams: this.seams, dice: (x, z) => this.dice(x, z), isRoad: (x, z) => this.isRoad(x, z), isBuilding: (x, z) => this.isBuilding(x, z), addSeg: (a, b, c, d) => this.addSeg(a, b, c, d), addBox: (x, z, y, a, b) => this.addBox(x, z, y, a, b), many: (g, m, l, c = true, k) => this.many(g, m, l, c, k), flat: (p, y, m, a, b) => this.flat(p, y, m, a, b), dip: (x, z, r, d) => this.dip(x, z, r, d) }, this.bins, this.bikes); lap('dress'); this.horizon()
+    const fronts: Fronts = []; this.ground(); lap('ground'); buildHouses(M.buildings, this.places.shops, { group: this.group, many: (g, m, l, c, k, low) => this.many(g, m, l, c, k, true, low), addSeg: (a, b, c, d) => this.wall(a, b, c, d), roadNear: (x, z) => this.nearest(x, z).dist, sheet: this.sheet, fronts }); lap('houses'); this.furniture(); lap('furniture'); this.parked(); lap('parked'); this.paintAll(); lap('paint'); this.plants(); lap('plants')
+    dress({ group: this.group, map: M, seams: this.seams, dice: (x, z) => this.dice(x, z), isRoad: (x, z) => this.isRoad(x, z), isBuilding: (x, z) => this.isBuilding(x, z), addSeg: (a, b, c, d) => this.addSeg(a, b, c, d), addBox: (x, z, y, a, b) => this.addBox(x, z, y, a, b), many: (g, m, l, c = true, k) => this.many(g, m, l, c, k), flat: (p, y, m, a, b) => this.flat(p, y, m, a, b), dip: (x, z, r, d) => this.dip(x, z, r, d) }, this.bins, this.bikes); lap('dress'); furnish({ group: this.group, map: M, dice: (x, z) => this.dice(x, z), isRoad: (x, z) => this.isRoad(x, z), isBuilding: (x, z) => this.isBuilding(x, z), corner: (x, z, d) => this.corner(x, z, d), taken: (x, z, d) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const s of this.segs.get(this.key(x + i * d, z + j * d)) || []) { const dx = s.bx - s.ax, dz = s.bz - s.az, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(s.ax + dx * t - x, s.az + dz * t - z) < d) return true } return false }, addBox: (x, z, y, a, b) => this.addBox(x, z, y, a, b), many: (g, m, l, c = true, k) => this.many(g, m, l, c, k) }, fronts); lap('furnish'); this.horizon()
     if (this.boards.length) this.group.add(new THREE.Mesh(merge(this.boards), mat('board'))); for (const m of this.sheet.meshes(merge)) this.group.add(m)
     drape(this.group); lap('drape')
     for (const o of [...this.group.children]) if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh) && o.position.lengthSq() === 0 && o.geometry.attributes.position.count > 6000 && !(o.material as THREE.Material).name.startsWith('pool')) { this.group.remove(o); for (const m of chunk(o, o.userData.from ? 90 : 160)) this.group.add(m) }
@@ -69,11 +70,11 @@ export class Builder extends Streets {
   }
   private ground() {
     const M = this.map; this.flat(M.road, 0, mat('tar'), 5, .34); this.flat(M.land, KERB, mat('land'), 10, .5); this.flat(M.water, KERB + .02, mat('water'), 12, .15); this.flat(M.walk, KERB + .03, mat('pav'), 5, .24); this.flat(M.plaza, KERB + .024, mat('plaza'), 7, .3)
-    const v: number[] = [] // kerb stones: a face and a flat top
+    const v: number[] = [], kv: number[] = [] // kerb stones: a face and a flat top
     for (const p of M.road) for (const ring of [p.o, ...p.h]) for (let i = 0; i < ring.length; i++) { const p0 = ring[i], p1 = ring[(i + 1) % ring.length]; if (this.seams(p0, p1)) continue; const n = Math.ceil(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / 5) || 1; for (let k = 0; k < n; k++) { const [[ax, az], [bx, bz]] = [0, 1].map(e => [p0[0] + (p1[0] - p0[0]) * (k + e) / n, p0[1] + (p1[1] - p0[1]) * (k + e) / n] as P2), L = Math.hypot(bx - ax, bz - az); if (L < .01) continue
       const s = this.isRoad((ax + bx) / 2 - (bz - az) / L * .5, (az + bz) / 2 + (bx - ax) / L * .5) ? -1 : 1, nx = -(bz - az) / L * .16 * s, nz = (bx - ax) / L * .16 * s, h = KERB + .036
-      v.push(ax, -.01, az, bx, -.01, bz, bx, h, bz, ax, -.01, az, bx, h, bz, ax, h, az, ax, h, az, bx, h, bz, bx + nx, h, bz + nz, ax, h, az, bx + nx, h, bz + nz, ax + nx, h, az + nz) } }
-    if (v.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); const nn = g.attributes.normal; for (let i = 0; i < nn.count; i++) if (nn.getY(i) < -.5) nn.setXYZ(i, 0, 1, 0); const k = new THREE.Mesh(g, mat('kerb')); k.receiveShadow = true; this.group.add(k) }
+      v.push(ax, -.01, az, bx, -.01, bz, bx, h, bz, ax, -.01, az, bx, h, bz, ax, h, az, ax, h, az, bx, h, bz, bx + nx, h, bz + nz, ax, h, az, bx + nx, h, bz + nz, ax + nx, h, az + nz); const u = L / 4; kv.push(0, 0, u, 0, u, .55, 0, 0, u, .55, 0, .55, 0, .55, u, .55, u, 1, 0, .55, u, 1, 0, 1) } }
+    if (v.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(kv, 2)); g.computeVertexNormals(); const nn = g.attributes.normal; for (let i = 0; i < nn.count; i++) if (nn.getY(i) < -.5) nn.setXYZ(i, 0, 1, 0); const k = new THREE.Mesh(g, mat('kerb')); k.receiveShadow = true; this.group.add(k) }
     this.river()
   }
   /** The Tiber and the Aniene lie well below the streets, between walls; the bridges cross above */

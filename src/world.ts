@@ -63,9 +63,10 @@ export class World extends Streets {
     if (J.steps) { if (this.finish(J.scene, J.steps, ms)) J.steps = undefined; return }
     if (!J.segs) { J.segs = run(J.lines ||= this.line(A)); return }
     if (!J.cover) { J.cover = run(J.paint ||= paintCover(A.cover, A.i * TILE, A.j * TILE, A.logic.map.roads.filter(r => r.sett))); if (J.cover) this.ready_(J.cover); return }
-    if (this.warmer && J.warm < J.scene.all.length) { const end = performance.now() + ms; while (J.warm < J.scene.all.length && performance.now() < end) { const l = J.scene.all.slice(J.warm, J.warm += 24); this.warmer(l) } return }
+    if (this.warmer && J.warm < J.scene.all.length) { const end = performance.now() + ms; const seen = this.sentGeo, most = ms > 5 ? 60000 : 12000; let sum = 0; /* the time measured here is not the time the graphics card needs, so there is a limit on the amount as well */ while (J.warm < J.scene.all.length && performance.now() < end && sum < most) { const l: THREE.Object3D[] = []; let load = 0; while (l.length < 24 && load < 9000 && J.warm < J.scene.all.length) { const o = J.scene.all[J.warm++] as THREE.InstancedMesh, g = o.geometry; if (g && !seen.has(g)) { seen.add(g); load += g.attributes.position.count + (g.index?.count || 0) * .3 } if (o.instanceMatrix && !seen.has(o.instanceMatrix)) { seen.add(o.instanceMatrix); load += o.instanceMatrix.count * 4 } if (/^(shops|plates)/.test((o.material as THREE.Material)?.name)) load += 30000; l.push(o) } this.warmer(l); sum += load } return }
     this.swap(J.area, J.scene, J.segs, J.cover); this.job = null; J.done?.()
   }
+  /** What the graphics card already has: a big new shape or a page of signs gets a picture of its own */ private sentGeo = new WeakSet<object>()
   /** Sends shapes to the graphics card ahead of time (set by the game) */
   warmer: ((l: THREE.Object3D[]) => void) | null = null
   /** Sends a picture to the graphics card ahead of time (set by the game) */ ready_: (t: THREE.Texture) => void = () => {}
